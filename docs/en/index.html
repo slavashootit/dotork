@@ -74,17 +74,20 @@
   <section id="settings">
     <h2>You set it up on a picture of the trackpad</h2>
     <p class="sub">Click a corner or an edge and its actions appear on the right. Touch the real trackpad and your finger shows up in the picture.</p>
-    <div class="win"><img src="../img/window-corner-en.webp" width="1800" height="995" loading="lazy" alt="The Dotork window: a picture of the trackpad with a fan open in the top right corner and the list of its actions"></div>
+    <div class="win"><img src="../img/window-corner-en.webp" width="1800" height="1095" loading="lazy" alt="The Dotork window: a picture of the trackpad with a fan open in the top right corner and the list of its actions"></div>
     <div class="pairs">
       <div><h3>Ready-made actions</h3><p>Music, screenshots, windows, locking the Mac. Pick one from the list for a corner or a swipe.</p></div>
       <div><h3>Your shortcuts</h3><p>Press a key combination once and the gesture remembers it.</p></div>
       <div><h3>Any app</h3><p>Put Notes or Telegram on a corner and open it in one move.</p></div>
+      <div><h3>Two more taps</h3><p>A corner tells a single tap from a double one. You can also tap the middle of an edge.</p></div>
+      <div><h3>Several actions in a row</h3><p>One tap runs up to five actions in order. A toggle alternates: one action this time, the other one next time.</p></div>
+      <div><h3>Windows and text</h3><p>Tile windows to halves of the screen, type your signature or today’s date, look up the selected word in Google.</p></div>
     </div>
   </section>
 
   <section class="duo">
     <div><h2>Two actions on one edge</h2><p>An edge can change a level smoothly, or do different things: swipe one way to open an app, the other way to take a screenshot.</p><p>Every app can have a mode of its own. Add your video editor, say, and its gestures turn on when it comes to the front. The default mode stays as it was.</p></div>
-    <img src="../img/window-pair-en.webp" width="1800" height="995" loading="lazy" alt="The Dotork window: the top edge has two actions, a swipe right opens Mission Control, left shows the desktop">
+    <img src="../img/window-pair-en.webp" width="1800" height="1095" loading="lazy" alt="The Dotork window: the top edge has two actions, a swipe right opens Mission Control, left shows the desktop">
   </section>
 
   <section>
@@ -94,7 +97,7 @@
       <dt>Brightness</dt><dd>Changes on the built-in display only. Dotork leaves external monitors alone.</dd>
       <dt>macOS updates</dt><dd>Touches are read through a private part of the system, because Apple offers no other way. A big macOS update can break that, and then a new Dotork is needed.</dd>
       <dt>Tested on</dt><dd>A MacBook Pro with M4 Pro and macOS 27.2. Other Apple Silicon models should behave the same, but I have not tried them. Found a problem? <a href="https://github.com/slavashootit/dotork/issues">Tell me on GitHub</a>.</dd>
-      <dt>Internet</dt><dd>Used only to look for a new version on GitHub. Your touches are never sent anywhere.</dd>
+      <dt>Internet</dt><dd>On its own, Dotork only checks GitHub for a new version. If you put a webhook on a gesture, it sends the gesture, the action, the mode and the app in front to the address you enter. Nobody else learns about your touches.</dd>
     </dl>
   </section>
 

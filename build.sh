@@ -20,8 +20,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Dotork</string>
   <key>CFBundleIconFile</key><string>Dotork</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>10</string>
+  <key>CFBundleShortVersionString</key><string>1.1</string>
+  <key>CFBundleVersion</key><string>11</string>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.slava.dotork</string><key>CFBundleURLSchemes</key><array><string>dotork</string></array></dict></array>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>uk</string><string>en</string></array>

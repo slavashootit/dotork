@@ -25,7 +25,7 @@
 - розкласти вікно на половину, чверть, увесь стіл чи по центру; закрити, згорнути чи сховати програму; назад і вперед; правий і середній клік;
 - вставити свій текст або сьогоднішню дату, змінити розкладку, знайти виділене в Google (буфер обміну потім повертається як був);
 - поставити перемикач: на один тап одна дія, на наступний інша (запис і стоп, увімкнути й вимкнути);
-- надіслати вебхук (POST з режимом і жестом) у Home Assistant, n8n чи Zapier;
+- надіслати вебхук (POST із жестом, дією, режимом і програмою попереду) у Home Assistant, n8n чи Zapier;
 - зробити зони більшими чи меншими повзунком «Розмір зон» (шестерня);
 - керувати з «Швидких команд» чи Raycast посиланнями `dotork://on`, `dotork://off`, `dotork://toggle`, `dotork://settings`, `dotork://mode/<id програми>`, `dotork://mode/auto`.
 
@@ -44,7 +44,7 @@
 - Дотики читаються через закритий фреймворк Apple `MultitouchSupport`, яскравість змінюється через `DisplayServices`. Оновлення macOS може їх зламати.
 - Яскравість змінюється лише на вбудованому екрані.
 - Перевірено на MacBook Pro з M4 Pro і macOS 27.2. Якщо на іншому Mac щось не так, напиши в [Issues](https://github.com/slavashootit/dotork/issues).
-- В інтернет Dotork ходить лише по нову версію на GitHub.
+- Сам Dotork ходить в інтернет лише по нову версію на GitHub. Вебхук надсилає на вказану тобою адресу жест, дію, режим і програму, яка зараз попереду.
 
 ## Збірка з коду
 
@@ -63,6 +63,8 @@ scripts/package.sh     # готує dist/Dotork.dmg і dist/Dotork.zip
 ## English
 
 Dotork turns the edges and corners of a Mac trackpad into controls. Slide along the left edge for brightness and the right one for volume, tap a corner to pause or mute, hold a corner to unfold a fan of up to five actions. Every edge and corner can run a built-in action, your own shortcut or any app, and each app can have its own mode.
+
+Corners also take a double tap, and edges a tap in the middle. A gesture can run a chain of up to five actions, alternate between two, tile the front window, type your text, run a Shortcut or a terminal command, or send a webhook. The Try out button shows what a gesture would do without running it.
 
 [Download](https://github.com/slavashootit/dotork/releases/latest/download/Dotork.dmg) · [Try it on the website](https://slavashootit.github.io/dotork/en/). Needs Apple Silicon and macOS 14 or later. The interface is in English or Ukrainian, following your Mac.
 
