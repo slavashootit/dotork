@@ -42,6 +42,7 @@ enum GestureEvent: Equatable {
     case began(Side)
     case slide(Side, Float)  // travel along the edge, fraction of the pad; up and right are positive
     case tap(Corner)
+    case edgeTap(Side)       // a tap in the middle third of an edge, only for edges in `tapEdges`
     case doubleTap(Corner)   // only for corners in `doubleCorners`; the first tap still comes as `.tap`
     case hold(Corner)
     case fanOpen(Corner)
@@ -56,6 +57,7 @@ final class GestureRecognizer {
     var activeCorners: Set<Corner> = Set(Corner.allCases)   // corners with a tap action
     var holdCorners: Set<Corner> = []
     var doubleCorners: Set<Corner> = []   // corners with a double-tap action
+    var tapEdges: Set<Side> = []          // edges with an action for a tap in their middle
     var activeEdges: Set<Side> = [.left, .right]
     var fans: [Corner: Int] = [:]   // corners whose hold opens a fan, with its number of items
     var fanOnPress = true
@@ -73,6 +75,7 @@ final class GestureRecognizer {
         var sides: [Side] = []      // edges this touch may still turn into a swipe on
         var side: Side?
         var corner: Corner?
+        var edgeTap: Side?         // a tap here would be a tap in the middle of this edge
         var pressCorner: Corner?    // survives the button going down
         var fan: Corner?
         var pick: Int?
@@ -100,9 +103,13 @@ final class GestureRecognizer {
                     lastTap = nil
                     out.append(.doubleTap(corner))
                 } else {
-                    lastTap = doubleCorners.contains(corner) ? (corner, time) : nil
+                    lastTap = doubleCorners.contains(corner) ? (corner: corner, time: time) : nil
                     out.append(.tap(corner))
                 }
+            } else if !blocked, enabled, let side = tappedEdge(time: time) {
+                suppressUntil = now() + Config.clickSuppress
+                lastTap = nil
+                out.append(.edgeTap(side))
             }
             finish(&out)
             blocked = false
@@ -131,7 +138,7 @@ final class GestureRecognizer {
         tr.y = t.y
         tr.maxMove = max(tr.maxMove, abs(t.x - tr.startX), abs(t.y - tr.startY))
         if tr.maxMove > Config.fanDeadZone { tr.pressCorner = nil }
-        if context.buttonDown || tr.maxMove > Config.tapMaxMove { tr.corner = nil }
+        if context.buttonDown || tr.maxMove > Config.tapMaxMove { tr.corner = nil; tr.edgeTap = nil }
         if context.buttonDown && !tr.active { tr.sides = [] }
 
         if let c = tr.corner, holdCorners.contains(c) || fans[c] != nil, time - tr.startTime >= Config.holdTime {
@@ -229,6 +236,14 @@ final class GestureRecognizer {
         if let c = tr.corner, !activeCorners.contains(c), !doubleCorners.contains(c), !holdCorners.contains(c), fans[c] == nil {
             tr.corner = nil
         }
+        if !(left || right) || !(top || bottom) {      // not in a corner: maybe the middle of an edge
+            let middle: (Float) -> Bool = { $0 > 1.0 / 3 && $0 < 2.0 / 3 }
+            if t.x < Config.edgeWidth, middle(t.y) { tr.edgeTap = .left }
+            else if t.x > 1 - Config.edgeWidth, middle(t.y) { tr.edgeTap = .right }
+            else if t.y > 1 - Config.edgeHeight, middle(t.x) { tr.edgeTap = .top }
+            else if t.y < Config.edgeHeight, middle(t.x) { tr.edgeTap = .bottom }
+            if let s = tr.edgeTap, !tapEdges.contains(s) { tr.edgeTap = nil }
+        }
         return tr
     }
 
@@ -237,6 +252,12 @@ final class GestureRecognizer {
               activeCorners.contains(corner) || doubleCorners.contains(corner),
               tr.maxMove <= Config.tapMaxMove, time - tr.startTime <= Config.tapMaxTime else { return nil }
         return corner
+    }
+
+    private func tappedEdge(time: Double) -> Side? {
+        guard let tr = track, !tr.active, let side = tr.edgeTap, tapEdges.contains(side),
+              tr.maxMove <= Config.tapMaxMove, time - tr.startTime <= Config.tapMaxTime else { return nil }
+        return side
     }
 
     private func finish(_ out: inout [GestureEvent]) {

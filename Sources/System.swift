@@ -210,10 +210,13 @@ enum AppShortcut {
 enum Launch {
     /// Runs in the background; the output is thrown away. Returns false when it could not start.
     @discardableResult
-    static func run(_ tool: String, _ arguments: [String]) -> Bool {
+    static func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:]) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments
+        if !environment.isEmpty {
+            p.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        }
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run(); return true } catch { return false }
@@ -223,7 +226,9 @@ enum Launch {
     static func shortcut(_ name: String) -> Bool { run("/usr/bin/shortcuts", ["run", name]) }
 
     /// The user's own command, in their login shell so their PATH works.
-    static func script(_ command: String) -> Bool { run("/bin/zsh", ["-lc", command]) }
+    static func script(_ command: String, environment: [String: String] = [:]) -> Bool {
+        run("/bin/zsh", ["-lc", command], environment: environment)
+    }
 
     static func displaySleep() { run("/usr/bin/pmset", ["displaysleepnow"]) }
 
@@ -251,5 +256,67 @@ enum Launch {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let url = URL(string: t.contains(":") ? t : "https://" + t) else { return false }
         return NSWorkspace.shared.open(url)
+    }
+}
+
+/// ~/Library/Application Support/Dotork/Actions: the user's own scripts, each one appears as an action.
+/// A script gets DOTORK_MODE (the mode in effect), DOTORK_APP (the app in front) and DOTORK_GESTURE.
+enum ActionsFolder {
+    static var url: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Dotork/Actions", isDirectory: true)
+    }
+
+    /// Files in the folder, by name. Hidden files and the read-me are left out.
+    static func list() -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
+                                                                  options: [.skipsHiddenFiles])) ?? []
+        return files.filter { $0.lastPathComponent != readme }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private static let readme = "README.txt"
+
+    /// Makes the folder with a read-me and an example the first time, then shows it in Finder.
+    static func reveal() {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path) {
+            try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+            let text = L("""
+            Кожен файл у цій теці з’являється в меню дій Dotork, у розділі «Моя тека дій».
+
+            • Скрипт (.sh, .zsh, .py з рядком #! і правом на виконання) запускається у фоні.
+            • .scpt чи .applescript виконується як AppleScript.
+            • Будь-який інший файл просто відкривається.
+
+            Скрипт отримує змінні: DOTORK_MODE (режим), DOTORK_APP (програма попереду), DOTORK_GESTURE (який жест).
+            """, """
+            Every file in this folder appears in the Dotork action menu, under "Your actions folder".
+
+            • A script (.sh, .zsh, .py with a #! line and execute permission) runs in the background.
+            • .scpt or .applescript runs as AppleScript.
+            • Any other file is simply opened.
+
+            A script gets DOTORK_MODE (the mode), DOTORK_APP (the app in front) and DOTORK_GESTURE (which gesture).
+            """)
+            try? text.write(to: url.appendingPathComponent(readme), atomically: true, encoding: .utf8)
+            let example = url.appendingPathComponent(L("Приклад – сповіщення.sh", "Example – notification.sh"))
+            let script = "#!/bin/zsh\nosascript -e \"display notification \\\"$DOTORK_GESTURE · $DOTORK_APP\\\" with title \\\"Dotork\\\"\"\n"
+            try? script.write(to: example, atomically: true, encoding: .utf8)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: example.path)
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Runs, evaluates or opens one file of the folder.
+    static func run(_ path: String, environment: [String: String]) -> Bool {
+        let fm = FileManager.default
+        var folder: ObjCBool = false
+        guard fm.fileExists(atPath: path, isDirectory: &folder) else { return false }
+        if folder.boolValue || path.hasSuffix(".app") { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        let ext = (path as NSString).pathExtension.lowercased()
+        if ext == "scpt" || ext == "applescript" { return Launch.run("/usr/bin/osascript", [path], environment: environment) }
+        if fm.isExecutableFile(atPath: path) { return Launch.run(path, [], environment: environment) }
+        return NSWorkspace.shared.open(URL(fileURLWithPath: path))
     }
 }

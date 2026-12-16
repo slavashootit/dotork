@@ -256,6 +256,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                 ? L("Клавіші натискаються крок за кроком, поки ведеш палець.", "Keys are pressed step by step as you move.")
                 : L("Рівень змінюється разом із пальцем.", "The level follows your finger."), 12, .regular, 0.6), after: 16)
         }
+        let mid = Slot.mid(s)
+        put(row(current(mid), caption: L("Тап посередині краю", "Tap in the middle of the edge"), inherited: inherited(mid)) { [weak self] r in
+            self!.tapMenu(mid, r)
+        }, after: 6)
+        put(makeLabel(L("Працює, лише коли тут щось вибрано. Кути й свайпи не заважають.",
+                        "Works only when something is chosen here. Corners and swipes are not affected."), 12, .regular, 0.6), after: 16)
     }
 
     // MARK: Changes
@@ -320,6 +326,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                  icon: NSImage(systemSymbolName: "doc.fill", accessibilityDescription: nil)) { [weak self] in
             self?.chooseFile { apply(Assignment(id: "file", path: $0.path)) }
         })
+        menu.addItem(.sectionHeader(title: L("Моя тека дій", "My actions folder")))
+        for url in ActionsFolder.list() {
+            let a = Assignment(id: "action", path: url.path)
+            menu.addItem(ClosureItem(a.title, checked: current?.id == "action" && current?.path == url.path,
+                                     icon: NSImage(systemSymbolName: a.symbol, accessibilityDescription: nil)) { apply(a) })
+        }
+        menu.addItem(ClosureItem(L("Відкрити теку дій…", "Open the actions folder…"),
+                                 icon: NSImage(systemSymbolName: "folder", accessibilityDescription: nil)) { ActionsFolder.reveal() })
+        menu.addItem(.sectionHeader(title: L("Команди й посилання", "Commands and links")))
         for id in Assignment.textIDs {
             let words = Self.textPrompts[id]!
             menu.addItem(ClosureItem(words.menu, checked: current?.id == id,
@@ -340,12 +355,65 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func tapMenu(_ slot: Slot, _ row: ActionRow?) -> NSMenu {
-        let menu = actionMenu(current: current(slot), row: row) { [weak self] in self?.set($0, slot) }
+        let now = current(slot)
+        let menu = actionMenu(current: now, row: row) { [weak self] in self?.set($0, slot) }
+        if now.id == "chain" { addChainSteps(menu, slot) }
         addReset(menu, slot)
         menu.addItem(.separator())
-        menu.addItem(ClosureItem(Assignment.none.title, checked: current(slot).id == "none") { [weak self] in self?.set(Assignment.none, slot) })
+        if now.id != "chain" {
+            menu.addItem(ClosureItem(L("Ланцюжок дій…", "Chain of actions…"),
+                                     icon: NSImage(systemSymbolName: "list.number", accessibilityDescription: nil)) { [weak self] in
+                self?.set(.chain(now.id == "none" ? [] : [now]), slot)
+                self?.notice(L("Кроки додаються в меню цього рядка, до \(Assignment.maxChain).",
+                               "Add steps from this row's menu, up to \(Assignment.maxChain)."))
+            })
+        }
+        menu.addItem(ClosureItem(Assignment.none.title, checked: now.id == "none") { [weak self] in self?.set(Assignment.none, slot) })
         return menu
     }
+
+    /// A chain is edited in its own row's menu, so the panel stays the same size.
+    private func addChainSteps(_ menu: NSMenu, _ slot: Slot) {
+        let steps = current(slot).items ?? []
+        func setSteps(_ changed: [Assignment]) { set(.chain(changed, current(slot).name), slot) }
+        var at = 0
+        func insert(_ item: NSMenuItem) { menu.insertItem(item, at: at); at += 1 }
+        insert(.sectionHeader(title: L("Кроки, по черзі", "Steps, in order")))
+        for (i, step) in steps.enumerated() {
+            let item = NSMenuItem(title: "\(i + 1). \(step.title)", action: nil, keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: step.symbol, accessibilityDescription: nil)
+            let sub = actionMenu(current: step, row: nil) { a in
+                var changed = steps
+                changed[i] = a
+                setSteps(changed)
+            }
+            sub.addItem(.separator())
+            if i > 0 {
+                sub.addItem(ClosureItem(L("Раніше", "Earlier")) {
+                    var changed = steps
+                    changed.swapAt(i, i - 1)
+                    setSteps(changed)
+                })
+            }
+            sub.addItem(ClosureItem(L("Прибрати крок", "Remove step")) {
+                var changed = steps
+                changed.remove(at: i)
+                setSteps(changed)
+            })
+            item.submenu = sub
+            insert(item)
+        }
+        if steps.count < Assignment.maxChain {
+            let add = NSMenuItem(title: L("Додати крок", "Add a step"), action: nil, keyEquivalent: "")
+            add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+            add.submenu = actionMenu(current: nil, row: nil) { setSteps(steps + [$0]) }
+            insert(add)
+        }
+        insert(.separator())
+        insert(.sectionHeader(title: L("Замість ланцюжка", "Instead of the chain")))
+    }
+
+    private func notice(_ text: String) { put(makeLabel(text, 12, .regular, 0.75), after: 12) }
 
     func slideMenu(_ slot: Slot) -> NSMenu {
         let menu = NSMenu(), now = current(slot)
@@ -553,6 +621,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             }
             add(pinned, 16)
         }
+        let exportPill = Pill(L("Зберегти у файл…", "Save to a file…")) { [weak self] in self?.popover.close(); self?.exportSetup() }
+        let importPill = Pill(L("Відкрити файл…", "Open a file…")) { [weak self] in self?.popover.close(); self?.importSetup() }
+        exportPill.symbol = "square.and.arrow.up"
+        importPill.symbol = "square.and.arrow.down"
+        let files = NSStackView(views: [exportPill, importPill, NSView()])
+        files.spacing = 8
+        files.translatesAutoresizingMaskIntoConstraints = false
+        add(makeLabel(L("Усі жести й режими", "All gestures and modes"), 13, .medium, 0.9), 6)
+        add(files, 16)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let check = Pill(L("Оновлення", "Updates")) { [weak self] in self?.popover.close(); self?.checkUpdates?() }
         let quit = Pill(L("Вийти з Dotork", "Quit Dotork")) { NSApp.terminate(nil) }
@@ -563,6 +640,52 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         buttons.translatesAutoresizingMaskIntoConstraints = false
         add(buttons)
         return stack
+    }
+
+    // MARK: Sharing a setup
+
+    private func exportSetup() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Dotork.dotork"
+        panel.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = panel.url else { return }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            do { try encoder.encode(Store.shared.setup).write(to: url) }
+            catch { NSAlert(error: error).runModal() }
+        }
+    }
+
+    private func importSetup() {
+        let open = NSOpenPanel()
+        open.prompt = L("Відкрити", "Open")
+        open.beginSheetModal(for: window) { [weak self] r in
+            guard let self = self, r == .OK, let url = open.url else { return }
+            guard let data = try? Data(contentsOf: url), let setup = try? JSONDecoder().decode(Setup.self, from: data) else {
+                let bad = NSAlert()
+                bad.messageText = L("Це не файл налаштувань Dotork", "This is not a Dotork settings file")
+                bad.runModal()
+                return
+            }
+            let ask = NSAlert()
+            ask.messageText = L("Замінити всі жести й режими?", "Replace all gestures and modes?")
+            var info = L("Те, що налаштовано зараз, зникне. Спершу можна зберегти його у файл.",
+                         "What is set up now will be gone. You can save it to a file first.")
+            let commands = (String(data: (try? JSONEncoder().encode(setup)) ?? Data(), encoding: .utf8) ?? "")
+                .components(separatedBy: "\"id\":\"script\"").count - 1
+            if commands > 0 {
+                info += "\n\n" + L("У файлі є команди терміналу (\(commands)). Вони виконаються від твого імені. Відкривай лише файл від того, кому довіряєш.",
+                                    "The file has terminal commands (\(commands)). They run as you. Only open a file from someone you trust.")
+            }
+            ask.informativeText = info
+            ask.addButton(withTitle: L("Замінити", "Replace"))
+            ask.addButton(withTitle: L("Скасувати", "Cancel"))
+            ask.beginSheetModal(for: self.window) { [weak self] answer in
+                guard answer == .alertFirstButtonReturn else { return }
+                self?.pad.mode = Setup.defaultID
+                self?.save { $0 = setup }
+            }
+        }
     }
 
     @objc private func speed(_ s: NSSlider) { Store.shared.speed = s.floatValue; onChange?() }

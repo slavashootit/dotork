@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickTap: CFMachPort?
     private var swallowedDown = false
     private var seenTouch = false
+    private var gesture = ""                   // the slot of the last gesture, for DOTORK_GESTURE
     private var pendingTap: DispatchWorkItem?   // a single tap waits in a corner that also has a double tap
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -132,6 +133,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return main
     }
 
+    /// dotork://on, dotork://off, dotork://toggle, dotork://settings — for Shortcuts, Raycast and the like.
+    /// Deliberately nothing that runs an action: a link on a web page must not be able to do things.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "dotork" {
+            let command = (url.host ?? url.path).trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+            switch command {
+            case "on", "off", "toggle":
+                Store.shared.enabled = command == "toggle" ? !Store.shared.enabled : command == "on"
+                apply()
+                light.showMode(Store.shared.enabled ? L("Жести ввімкнено", "Gestures on") : L("Жести вимкнено", "Gestures off"))
+            case "settings":
+                settings.show(mode: mode)
+            case "mode":
+                // dotork://mode/auto follows the app in front again; dotork://mode/<id> keeps one mode on.
+                let id = url.pathComponents.dropFirst().first ?? "auto"
+                let setup = Store.shared.setup
+                guard id == "auto" || setup.profile(id) != nil else { break }
+                Store.shared.edit { $0.pinned = id == "auto" ? nil : id }
+                apply()
+                light.showMode(id == "auto" ? L("Режим за програмою", "Mode follows the app") : setup.profile(id)?.title ?? "")
+            default:
+                break
+            }
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         settings.show(mode: mode)
         return false
@@ -147,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recognizer.speed = Store.shared.speed
         recognizer.activeCorners = Set(Corner.allCases.filter { used(.tap($0)) })
         recognizer.doubleCorners = Set(Corner.allCases.filter { used(.double($0)) })
+        recognizer.tapEdges = Set(Side.allCases.filter { used(.mid($0)) })
         var fans: [Corner: Int] = [:]
         for c in Corner.allCases {
             let hold = setup.resolve(.hold(c), in: next)
@@ -195,18 +223,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard action.id != "none" else { return }
                 let later = DispatchWorkItem { [weak self] in
                     self?.pendingTap = nil
+                    self?.gesture = Slot.tap(corner).rawValue
                     self?.run(action, from: corner)
                 }
                 pendingTap = later
                 DispatchQueue.main.asyncAfter(deadline: .now() + Config.doubleTapWindow, execute: later)
             } else {
+                gesture = Slot.tap(corner).rawValue
                 run(action, from: corner)
             }
         case .doubleTap(let corner):
             pendingTap?.cancel()
             pendingTap = nil
+            gesture = Slot.double(corner).rawValue
             run(Store.shared.setup.resolve(.double(corner), in: mode), from: corner)
+        case .edgeTap(let side):
+            gesture = Slot.mid(side).rawValue
+            run(Store.shared.setup.resolve(.mid(side), in: mode), from: nil, edge: side)
         case .hold(let corner):
+            gesture = Slot.hold(corner).rawValue
             run(Store.shared.setup.resolve(.hold(corner), in: mode), from: corner)
         case .ended:
             cursorLock = nil
@@ -235,7 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .fanClose(let i):
             let fan = openFan
             closeFan()
-            if let fan = fan, let i = i, i < fan.items.count { run(fan.items[i], from: fan.corner) }
+            if let fan = fan, let i = i, i < fan.items.count {
+                gesture = Slot.hold(fan.corner).rawValue
+                run(fan.items[i], from: fan.corner)
+            }
         }
     }
 
@@ -289,6 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if action.needsAccessibility && !AXIsProcessTrusted() { return }
             let isKey = action.id == "key"
+            gesture = Slot.edge(side).rawValue + (steps > 0 ? ".forward" : ".back")
             for _ in 0..<(isKey ? min(abs(steps), 4) : 1) { execute(action) }
             if action.isCapture { return }          // keep our light out of the picture
             light.showStep(position: recognizer.position, side: side, forward: steps > 0, of: action)
@@ -310,20 +349,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hapticMark = mark
     }
 
-    private func run(_ action: Assignment, from corner: Corner) {
+    private func run(_ action: Assignment, from corner: Corner?, edge: Side? = nil) {
+        func show(_ label: String) {
+            if let c = corner { light.flash(c, action, label: label) }
+            else if let s = edge { light.showStep(position: 0.5, side: s, forward: true, of: action) }
+        }
         guard action.id != "none" else { return }
         if Store.shared.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         if Store.shared.rehearsal {     // trying gestures out: show what would happen, do nothing
-            light.flash(corner, action, label: action.title)
+            show(action.title)
             return
         }
         if action.needsAccessibility && !AXIsProcessTrusted() {
-            light.flash(corner, action, label: L("Потрібен дозвіл", "Needs permission"))
+            show(L("Потрібен дозвіл", "Needs permission"))
             settings.show(mode: mode)
             return
         }
         let label = execute(action)
-        light.flash(corner, action, label: action.isCapture ? "" : label)
+        show(action.isCapture ? "" : label)
+    }
+
+    /// What the user's own scripts are told about the gesture.
+    private var scriptEnvironment: [String: String] {
+        ["DOTORK_MODE": mode, "DOTORK_APP": frontApp ?? "", "DOTORK_GESTURE": gesture]
     }
 
     /// Returns what to show next to the light.
@@ -373,7 +421,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "url":
             if !Launch.open(action.text ?? "") { return L("Не вдалося", "Failed") }
         case "script":
-            if !Launch.script(action.text ?? "") { return L("Не вдалося", "Failed") }
+            if !Launch.script(action.text ?? "", environment: scriptEnvironment) { return L("Не вдалося", "Failed") }
+        case "action":
+            if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment) { return L("Не вдалося", "Failed") }
+        case "chain":
+            // One after another, a moment apart, so each app has time to react.
+            for (i, step) in (action.items ?? []).enumerated() where step.id != "none" {
+                if i == 0 { execute(step) }
+                else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * Double(i)) { [weak self] in self?.execute(step) } }
+            }
         case "app", "file": NSWorkspace.shared.open(URL(fileURLWithPath: action.path ?? ""))
         case "key": if let k = action.keys.first { Keys.press(k) }
         default: break

@@ -135,6 +135,16 @@ func selftest() -> Int32 {
             settings.setPair(.edge(s), 1, Assignment(id: "pause"))
             let a = settings.current(.edge(s))
             expect(a.id == "pair" && a.items?[0].id == "app" && a.items?[1].id == "pause", "\(s): програма і пауза на свайп")
+            pressAll("\(mode) mid \(s)") { settings.tapMenu(.mid(s), nil) }
+            settings.set(.chain([Assignment(id: "pause")]), .mid(s))
+            let chain = settings.tapMenu(.mid(s), nil)
+            let add = chain.items.first { $0.title == L("Додати крок", "Add a step") }?.submenu
+            if let add = add, let i = add.items.firstIndex(where: { $0.title == Assignment(id: "lock").title }) {
+                add.performActionForItem(at: i)
+            }
+            let c = settings.current(.mid(s))
+            expect(c.id == "chain" && c.items?.map(\.id) == ["pause", "lock"], "\(s): ланцюжок із двох кроків")
+            settings.set(Assignment.none, .mid(s))
         }
     }
 

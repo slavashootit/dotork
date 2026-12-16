@@ -55,6 +55,10 @@ struct Assignment: Codable, Equatable {
         Assignment(id: "pair", items: [forward, back], repeats: repeats ? true : nil)
     }
 
+    /// Several actions one after another. Steps are plain actions: no fan, pair or chain inside.
+    static let maxChain = 5
+    static func chain(_ items: [Assignment], _ name: String? = nil) -> Assignment { Assignment(id: "chain", name: name, items: items) }
+
     static let none = Assignment(id: "none")
     static func key(_ code: Int, _ flags: UInt64 = 0, _ name: String? = nil) -> Assignment {
         Assignment(id: "key", keys: [Shortcut(code: code, flags: flags)], name: name)
@@ -126,7 +130,7 @@ struct Assignment: Codable, Equatable {
         "fullscreen": "arrow.up.left.and.arrow.down.right", "spotlight": "magnifyingglass",
         "launchpad": "square.grid.3x3.fill", "theme": "circle.lefthalf.filled", "display.sleep": "moon.zzz.fill",
         "screensaver": "sparkles.tv", "shortcut": "square.stack.3d.up.fill", "url": "link", "script": "terminal.fill",
-        "file": "doc.fill"]
+        "file": "doc.fill", "chain": "list.number", "action": "folder.fill"]
 
     /// SF Symbol name.
     var symbol: String { Self.symbols[id] ?? "minus" }
@@ -137,6 +141,11 @@ struct Assignment: Codable, Equatable {
         case "pair": return (items ?? []).filter { $0.id != "none" }.map(\.title).joined(separator: " / ")
         case "app": return ((path ?? "") as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
         case "file": return ((path ?? "") as NSString).lastPathComponent
+        case "action": return (((path ?? "") as NSString).lastPathComponent as NSString).deletingPathExtension
+        case "chain":
+            if let name = name { return name }
+            let steps = (items ?? []).filter { $0.id != "none" }
+            return steps.isEmpty ? L("Ланцюжок дій", "Chain of actions") : steps.map(\.title).joined(separator: " → ")
         case "shortcut", "script": return name ?? Self.short(text) ?? L("Нічого", "Nothing")
         case "url": return name ?? Self.short(URL(string: text ?? "")?.host ?? text) ?? L("Нічого", "Nothing")
         case "key": return name ?? keys.first?.label ?? L("Клавіші", "Keys")
@@ -155,9 +164,9 @@ struct Assignment: Codable, Equatable {
     }
 
     var needsAccessibility: Bool {
-        if id == "fan" || id == "pair" { return items?.contains { $0.needsAccessibility } == true }
+        if id == "fan" || id == "pair" || id == "chain" { return items?.contains { $0.needsAccessibility } == true }
         return !["none", "mute", "brightness", "volume", "app", "file", "mission", "windows", "desktop", "launchpad", "theme",
-                 "display.sleep", "screensaver", "shortcut", "url", "script"].contains(id)
+                 "display.sleep", "screensaver", "shortcut", "url", "script", "action"].contains(id)
     }
 }
 
@@ -172,6 +181,7 @@ extension Side {
 enum Slot: String, CaseIterable {
     case tapTL, tapTR, tapBL, tapBR, holdTL, holdTR, holdBL, holdBR, edgeLeft, edgeRight, edgeTop, edgeBottom
     case doubleTL, doubleTR, doubleBL, doubleBR
+    case midLeft, midRight, midTop, midBottom     // a tap in the middle third of an edge
 
     static func tap(_ c: Corner) -> Slot {
         switch c { case .topLeft: return .tapTL; case .topRight: return .tapTR
@@ -184,6 +194,10 @@ enum Slot: String, CaseIterable {
     static func hold(_ c: Corner) -> Slot {
         switch c { case .topLeft: return .holdTL; case .topRight: return .holdTR
                    case .bottomLeft: return .holdBL; case .bottomRight: return .holdBR }
+    }
+    static func mid(_ s: Side) -> Slot {
+        switch s { case .left: return .midLeft; case .right: return .midRight
+                   case .top: return .midTop; case .bottom: return .midBottom }
     }
     static func edge(_ s: Side) -> Slot {
         switch s { case .left: return .edgeLeft; case .right: return .edgeRight

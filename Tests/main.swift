@@ -167,6 +167,30 @@ check("a double-only corner still taps",
       == [.tap(.topLeft), .doubleTap(.topLeft)])
 check("double slots are their own", Slot.double(.bottomRight).rawValue == "doubleBR" && Slot.double(.topLeft) != Slot.tap(.topLeft))
 
+// A tap in the middle third of an edge (1.1)
+let midLeft: (GestureRecognizer) -> Void = { $0.tapEdges = [.left] }
+let tapMidLeft: [([Touch], Double)] = [([t(0.05, 0.5)], 0), ([], 0.1)]
+check("a tap in the middle of the left edge", run(tapMidLeft, configure: midLeft) == [.edgeTap(.left)])
+check("only where an action is set", run(tapMidLeft).isEmpty)
+check("the outer thirds of an edge are not a tap", run([([t(0.05, 0.3)], 0), ([], 0.1)], configure: midLeft).isEmpty)
+check("a tap in the middle of the top edge",
+      run([([t(0.5, 0.95)], 0), ([], 0.1)], configure: { $0.tapEdges = [.top] }) == [.edgeTap(.top)])
+check("a corner is not an edge", run([([t(0.05, 0.95)], 0), ([], 0.1)], configure: { $0.tapEdges = Set(Side.allCases); $0.activeCorners = [] }).isEmpty)
+check("moving makes it a swipe, not a tap",
+      !run([([t(0.05, 0.45)], 0), ([t(0.05, 0.5)], 0.02), ([t(0.05, 0.58)], 0.04), ([], 0.06)],
+           configure: { $0.tapEdges = [.left]; $0.activeEdges = [.left] }).contains(.edgeTap(.left)))
+check("a long touch is not a tap", run([([t(0.05, 0.5)], 0), ([t(0.05, 0.5)], 0.5), ([], 0.6)], configure: midLeft).isEmpty)
+check("a click is not a tap", run(tapMidLeft, context: Context(buttonDown: true), configure: midLeft).isEmpty)
+check("middle slots are their own", Slot.mid(.left).rawValue == "midLeft" && Slot.mid(.bottom).rawValue == "midBottom")
+
+// Chains (1.1)
+let chain = Assignment.chain([Assignment(id: "pause"), Assignment(id: "url", text: "https://example.com")])
+check("a chain survives saving", try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(chain)) == chain)
+check("a chain is named by its steps", chain.title.contains("→"))
+check("an empty chain still has a name", !Assignment.chain([]).title.isEmpty)
+check("a named chain keeps its name", Assignment.chain([Assignment(id: "pause")], "Ранок").title == "Ранок")
+check("an actions-folder item is named by its file", Assignment(id: "action", path: "/x/Нотатка дня.sh").title == "Нотатка дня")
+
 // Your own actions (1.1)
 for a in [Assignment(id: "shortcut", text: "Daily note"), Assignment(id: "url", name: "Docs", text: "https://example.com/a"),
           Assignment(id: "script", text: "open -a Music"), Assignment(id: "file", path: "/Users/x/Notes.txt")] {
