@@ -159,6 +159,31 @@ func selftest() -> Int32 {
     }
 
     expect(!ActionsFolder.run("/usr/bin/true", environment: [:]), "дія поза текою дій не запускається")
+
+    // Steps that type text one after another must give back what the user had copied.
+    let board = NSPasteboard(name: .init("com.slava.dotork.selftest"))
+    let realPress = Typing.press
+    var typed: [String] = []
+    Typing.board = board
+    Typing.press = { code, _ in
+        if code == 9 { typed.append(board.string(forType: .string) ?? "") }
+        if code == 8 { board.clearContents(); board.setString("виділене", forType: .string) }
+    }
+    func wait(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    func copy(_ text: String) { board.clearContents(); board.setString(text, forType: .string) }
+    copy("моє")
+    Typing.paste("раз"); wait(0.3); Typing.paste("два"); wait(0.3); Typing.paste("три"); wait(0.8)
+    expect(typed == ["раз", "два", "три"], "ланцюжок вставив \(typed)")
+    expect(board.string(forType: .string) == "моє", "після ланцюжка в буфері «\(board.string(forType: .string) ?? "")»")
+    var selected: String?
+    Typing.paste("раз"); wait(0.3); Typing.selection { selected = $0 }; wait(0.8)
+    expect(selected == "виділене" && board.string(forType: .string) == "моє", "текст і пошук: у буфері «\(board.string(forType: .string) ?? "")»")
+    Typing.paste("раз"); wait(0.2); copy("нове"); wait(0.6)
+    expect(board.string(forType: .string) == "нове", "щойно скопійоване затерто")
+    Typing.board = .general
+    Typing.press = realPress
+    board.releaseGlobally()
+
     settings.setRehearsal(true)
     expect(Store.shared.rehearsal, "перевірка вмикається")
     settings.setRehearsal(false)

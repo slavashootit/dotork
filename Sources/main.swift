@@ -444,14 +444,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment, failed: showFailure) { return Self.failed }
         case "chain":
             // One after another, a moment apart, so each app has time to react. A capture fires late
-            // (it waits for the light to fade), so the step after it waits longer.
+            // (it waits for the light to fade), so the step after it waits longer. So does the step after a search,
+            // which needs the clipboard for a moment to read the selection.
             var delay = 0.0
             let showFailure = self.showFailure
             for step in action.items ?? [] where step.id != "none" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     if self?.execute(step) == Self.failed { showFailure() }
                 }
-                delay += step.isCapture ? fade + 0.3 : 0.3
+                delay += step.isCapture ? fade + 0.3 : step.id == "search" ? 0.5 : 0.3
             }
         case "toggle":
             let steps = (action.items ?? []).filter { $0.id != "none" }

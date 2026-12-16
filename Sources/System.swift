@@ -352,26 +352,48 @@ enum Mouse {
 }
 
 /// Typing through the clipboard: put the text there, press ⌘V, then give the clipboard back as it was.
+/// Steps of a chain overlap, so they share one saved clipboard and only the last of them gives it back.
 enum Typing {
+    /// Replaced by the self-check, which must not touch the real clipboard or press keys.
+    static var board = NSPasteboard.general
+    static var press: (CGKeyCode, CGEventFlags) -> Void = { Keys.press($0, $1) }
+
+    private static var original: [NSPasteboardItem]?   // what the user had; nil: nothing is borrowed
+    private static var ours = 0                        // the clipboard's change count after our own last change
+    private static var turn = 0
+
     private static func saved() -> [NSPasteboardItem] {
-        (NSPasteboard.general.pasteboardItems ?? []).map { old in
+        (board.pasteboardItems ?? []).map { old in
             let copy = NSPasteboardItem()
             for type in old.types { if let data = old.data(forType: type) { copy.setData(data, forType: type) } }
             return copy
         }
     }
 
-    private static func restore(_ items: [NSPasteboardItem]) {
-        NSPasteboard.general.clearContents()
-        if !items.isEmpty { NSPasteboard.general.writeObjects(items) }
+    /// Remembers the clipboard, unless what is there now is our own text from a moment ago.
+    private static func borrow() -> Int {
+        if original == nil || board.changeCount != ours { original = saved() }
+        ours = board.changeCount
+        turn += 1
+        return turn
+    }
+
+    /// Does nothing when a later step still needs the clipboard, or when something new was copied meanwhile.
+    private static func giveBack(_ borrowed: Int) {
+        guard borrowed == turn, let items = original else { return }
+        original = nil
+        guard board.changeCount == ours else { return }
+        board.clearContents()
+        if !items.isEmpty { board.writeObjects(items) }
     }
 
     static func paste(_ text: String) {
-        let old = saved()
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        Keys.press(9, .maskCommand)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { restore(old) }
+        let borrowed = borrow()
+        board.clearContents()
+        board.setString(text, forType: .string)
+        ours = board.changeCount
+        press(9, .maskCommand)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { giveBack(borrowed) }
     }
 
     static var today: String {
@@ -382,12 +404,13 @@ enum Typing {
 
     /// The selected text, read with ⌘C. Nothing selected: nil.
     static func selection(_ done: @escaping (String?) -> Void) {
-        let old = saved(), count = NSPasteboard.general.changeCount
-        Keys.press(8, .maskCommand)
+        let borrowed = borrow(), count = board.changeCount
+        press(8, .maskCommand)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            let copied = NSPasteboard.general.changeCount != count
-            let text = copied ? NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-            if copied { restore(old) }
+            let copied = board.changeCount != count
+            let text = copied ? board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            ours = board.changeCount
+            giveBack(borrowed)
             done(text?.isEmpty == false ? text : nil)
         }
     }
