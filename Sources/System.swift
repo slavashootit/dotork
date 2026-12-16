@@ -216,7 +216,8 @@ enum AppShortcut {
 enum Launch {
     /// Runs in the background; the output is thrown away. Returns false when it could not start.
     @discardableResult
-    static func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:]) -> Bool {
+    static func run(_ tool: String, _ arguments: [String], environment: [String: String] = [:],
+                    failed: (() -> Void)? = nil) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments
@@ -225,15 +226,23 @@ enum Launch {
         }
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
+        if let failed = failed {
+            // A wrong shortcut name or a broken command only shows when the program ends.
+            p.terminationHandler = { done in
+                if done.terminationStatus != 0 { DispatchQueue.main.async(execute: failed) }
+            }
+        }
         do { try p.run(); return true } catch { return false }
     }
 
     /// A shortcut from the Shortcuts app, by its name.
-    static func shortcut(_ name: String) -> Bool { run("/usr/bin/shortcuts", ["run", name]) }
+    static func shortcut(_ name: String, failed: (() -> Void)? = nil) -> Bool {
+        run("/usr/bin/shortcuts", ["run", name], failed: failed)
+    }
 
     /// The user's own command, in their login shell so their PATH works.
-    static func script(_ command: String, environment: [String: String] = [:]) -> Bool {
-        run("/bin/zsh", ["-lc", command], environment: environment)
+    static func script(_ command: String, environment: [String: String] = [:], failed: (() -> Void)? = nil) -> Bool {
+        run("/bin/zsh", ["-lc", command], environment: environment, failed: failed)
     }
 
     static func displaySleep() { run("/usr/bin/pmset", ["displaysleepnow"]) }
@@ -315,14 +324,14 @@ enum ActionsFolder {
     }
 
     /// Runs, evaluates or opens one file of the folder.
-    static func run(_ path: String, environment: [String: String]) -> Bool {
+    static func run(_ path: String, environment: [String: String], failed: (() -> Void)? = nil) -> Bool {
         let fm = FileManager.default
         var folder: ObjCBool = false
         guard fm.fileExists(atPath: path, isDirectory: &folder) else { return false }
         if folder.boolValue || path.hasSuffix(".app") { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
         let ext = (path as NSString).pathExtension.lowercased()
-        if ext == "scpt" || ext == "applescript" { return Launch.run("/usr/bin/osascript", [path], environment: environment) }
-        if fm.isExecutableFile(atPath: path) { return Launch.run(path, [], environment: environment) }
+        if ext == "scpt" || ext == "applescript" { return Launch.run("/usr/bin/osascript", [path], environment: environment, failed: failed) }
+        if fm.isExecutableFile(atPath: path) { return Launch.run(path, [], environment: environment, failed: failed) }
         return NSWorkspace.shared.open(URL(fileURLWithPath: path))
     }
 }

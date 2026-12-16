@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickTap: CFMachPort?
     private var swallowedDown = false
     private var seenTouch = false
+    private var showFailure: () -> Void = {}       // the light of the last gesture says it went wrong
     private var gesture = ""                   // the slot of the last gesture, for DOTORK_GESTURE
     private var pendingTap: DispatchWorkItem?   // a single tap waits in a corner that also has a double tap
 
@@ -363,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let c = corner { light.flash(c, action, label: label) }
             else if let s = edge { light.showStep(position: 0.5, side: s, forward: true, of: action) }
         }
+        showFailure = { show(L("Не вдалося", "Failed")) }
         guard action.id != "none" else { return }
         if Store.shared.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         if Store.shared.rehearsal {     // trying gestures out: show what would happen, do nothing
@@ -426,13 +428,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "display.sleep": Launch.displaySleep()
         case "screensaver": Launch.screensaver()
         case "shortcut":
-            if !Launch.shortcut(action.text ?? "") { return L("Не вдалося", "Failed") }
+            if !Launch.shortcut(action.text ?? "", failed: showFailure) { return L("Не вдалося", "Failed") }
         case "url":
             if !Launch.open(action.text ?? "") { return L("Не вдалося", "Failed") }
         case "script":
-            if !Launch.script(action.text ?? "", environment: scriptEnvironment) { return L("Не вдалося", "Failed") }
+            if !Launch.script(action.text ?? "", environment: scriptEnvironment, failed: showFailure) { return L("Не вдалося", "Failed") }
         case "action":
-            if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment) { return L("Не вдалося", "Failed") }
+            if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment, failed: showFailure) { return L("Не вдалося", "Failed") }
         case "chain":
             // One after another, a moment apart, so each app has time to react.
             for (i, step) in (action.items ?? []).enumerated() where step.id != "none" {
