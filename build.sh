@@ -26,6 +26,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleLocalizations</key><array><string>uk</string><string>en</string></array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Dotork перемикає темну й світлу тему через System Events. / Dotork switches dark and light mode through System Events.</string>
   <key>NSHumanReadableCopyright</key><string>MIT. Based on Rimshot by millerroman.</string>
 </dict></plist>
 PLIST

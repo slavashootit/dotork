@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settings = SettingsWindow()
     private var cursorLock: CGPoint?
     private var volume: Float = 0
+    private var trial: Float = 0               // the level shown while gestures are only tried out
     private var mode = Setup.defaultID         // the mode in effect
     private var frontApp: String?              // last app in front, Dotork itself aside
     private var sliding = Assignment.none      // what the current swipe does
@@ -183,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             stepper = Stepper()
             flick = Flick()
             if sliding.id == "volume" { volume = Volume.level ?? -1 }
+            trial = (sliding.id == "volume" ? Volume.level : Brightness.level) ?? 0.5
             if sliding.needsAccessibility && !AXIsProcessTrusted() { settings.show(mode: mode) }
         case .slide(let side, let delta):
             slide(side, delta)
@@ -198,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.run(action, from: corner)
                 }
                 pendingTap = later
-                DispatchQueue.main.asyncAfter(deadline: .now() + Config.doubleTapWindow, execute: later)
+                DispatchQueue.main.asyncAfter(deadline: .now() + Config.doubleTapWindow + Config.doubleTapGrace, execute: later)
             } else {
                 run(action, from: corner)
             }
@@ -256,6 +258,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func slide(_ side: Side, _ delta: Float) {
+        if Store.shared.rehearsal, sliding.id == "brightness" || sliding.id == "volume" {
+            // Trying gestures out: the light follows the finger, the real level stays.
+            trial = min(1, max(0, trial + delta))
+            light.showLevel(trial, side: side, of: sliding)
+            click(at: trial)
+            return
+        }
         switch sliding.id {
         case "brightness":
             brightness.change(by: delta)

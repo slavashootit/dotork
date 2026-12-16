@@ -5,7 +5,7 @@ import ServiceManagement
 final class SettingsWindow: NSObject, NSWindowDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1072, height: 652),
                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-    let pad = PadView(frame: NSRect(x: 24, y: 92, width: 690, height: 460))
+    let pad = PadView(frame: NSRect(x: 24, y: 92, width: 690, height: 500))
     private let modes = NSStackView(), panel = NSStackView(), footer = NSStackView()
     private let popover = NSPopover()
     private var monitor: Any?

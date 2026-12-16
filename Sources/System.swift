@@ -78,6 +78,12 @@ final class Brightness {
         return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
     }
 
+    static var level: Float? {
+        guard let get = getFn, let display = builtIn else { return nil }
+        var v: Float = 0
+        return get(display, &v) == 0 ? v : nil
+    }
+
     func change(by delta: Float) {
         guard let get = Self.getFn, Self.setFn != nil, let display = Self.builtIn else { return }
         if smoother == nil {
