@@ -148,6 +148,43 @@ let copy = try! JSONDecoder().decode(Setup.self, from: JSONEncoder().encode(Setu
 check("setup survives saving", copy == Setup.factory())
 check("shortcut label", Shortcut(code: 6, flags: Shortcut.command | Shortcut.shift).label == "⇧⌘Z")
 
+// Double taps (1.1)
+let dbl: (GestureRecognizer) -> Void = { $0.doubleCorners = [.topLeft] }
+let tapTwice: [([Touch], Double)] = [([t(0.05, 0.95)], 0), ([], 0.08), ([t(0.05, 0.95, id: 2)], 0.2), ([], 0.28)]
+check("two quick taps make a double tap", run(tapTwice, configure: dbl) == [.tap(.topLeft), .doubleTap(.topLeft)])
+check("without a double action they stay two taps", run(tapTwice) == [.tap(.topLeft), .tap(.topLeft)])
+check("slow taps stay single",
+      run([([t(0.05, 0.95)], 0), ([], 0.08), ([t(0.05, 0.95, id: 2)], 0.6), ([], 0.68)], configure: dbl)
+      == [.tap(.topLeft), .tap(.topLeft)])
+check("taps in two corners are not a double tap",
+      run([([t(0.05, 0.95)], 0), ([], 0.08), ([t(0.95, 0.95, id: 2)], 0.2), ([], 0.28)],
+          configure: { $0.doubleCorners = [.topLeft, .topRight] }) == [.tap(.topLeft), .tap(.topRight)])
+check("a third tap starts over",
+      run(tapTwice + [([t(0.05, 0.95, id: 3)], 0.4), ([], 0.48)], configure: dbl)
+      == [.tap(.topLeft), .doubleTap(.topLeft), .tap(.topLeft)])
+check("a double-only corner still taps",
+      run(tapTwice, configure: { $0.activeCorners = []; $0.doubleCorners = [.topLeft] })
+      == [.tap(.topLeft), .doubleTap(.topLeft)])
+check("double slots are their own", Slot.double(.bottomRight).rawValue == "doubleBR" && Slot.double(.topLeft) != Slot.tap(.topLeft))
+
+// Your own actions (1.1)
+for a in [Assignment(id: "shortcut", text: "Daily note"), Assignment(id: "url", name: "Docs", text: "https://example.com/a"),
+          Assignment(id: "script", text: "open -a Music"), Assignment(id: "file", path: "/Users/x/Notes.txt")] {
+    check("\(a.id) survives saving", try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(a)) == a)
+    check("\(a.id) has a symbol", a.symbol != "minus")
+    check("\(a.id) needs no Accessibility", !a.needsAccessibility)
+}
+check("shortcut is named by its shortcut", Assignment(id: "shortcut", text: "Daily note").title == "Daily note")
+check("a link is named by its site", Assignment(id: "url", text: "https://example.com/a").title == "example.com")
+check("a label wins", Assignment(id: "url", name: "Docs", text: "https://example.com").title == "Docs")
+check("a long command is shortened", Assignment(id: "script", text: String(repeating: "x", count: 60)).title.count == 28)
+check("a file is named by its file", Assignment(id: "file", path: "/Users/x/Notes.txt").title == "Notes.txt")
+check("space keys need Accessibility", Assignment(id: "space.next").needsAccessibility)
+let old = #"{"profiles":[{"id":"default","name":"Default","slots":{"tapTL":{"id":"pause","keys":[]}}}]}"#
+let decoded = try? JSONDecoder().decode(Setup.self, from: Data(old.utf8))
+check("settings from 1.0 still load", decoded?.resolve(.tapTL, in: Setup.defaultID).id == "pause")
+check("and have no double taps", decoded?.resolve(.doubleTL, in: Setup.defaultID).id == "none")
+
 var sm = Smoother(value: 0.5)
 sm.add(0.9)
 check("target is clamped", sm.target == 1)

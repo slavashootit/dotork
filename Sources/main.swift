@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickTap: CFMachPort?
     private var swallowedDown = false
     private var seenTouch = false
+    private var pendingTap: DispatchWorkItem?   // a single tap waits in a corner that also has a double tap
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.mainMenu()
@@ -145,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recognizer.enabled = Store.shared.enabled
         recognizer.speed = Store.shared.speed
         recognizer.activeCorners = Set(Corner.allCases.filter { used(.tap($0)) })
+        recognizer.doubleCorners = Set(Corner.allCases.filter { used(.double($0)) })
         var fans: [Corner: Int] = [:]
         for c in Corner.allCases {
             let hold = setup.resolve(.hold(c), in: next)
@@ -185,7 +187,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .slide(let side, let delta):
             slide(side, delta)
         case .tap(let corner):
-            run(Store.shared.setup.resolve(.tap(corner), in: mode), from: corner)
+            pendingTap?.cancel()
+            pendingTap = nil
+            let action = Store.shared.setup.resolve(.tap(corner), in: mode)
+            if recognizer.doubleCorners.contains(corner) {
+                // Wait: a second tap would make it a double tap.
+                guard action.id != "none" else { return }
+                let later = DispatchWorkItem { [weak self] in
+                    self?.pendingTap = nil
+                    self?.run(action, from: corner)
+                }
+                pendingTap = later
+                DispatchQueue.main.asyncAfter(deadline: .now() + Config.doubleTapWindow, execute: later)
+            } else {
+                run(action, from: corner)
+            }
+        case .doubleTap(let corner):
+            pendingTap?.cancel()
+            pendingTap = nil
+            run(Store.shared.setup.resolve(.double(corner), in: mode), from: corner)
         case .hold(let corner):
             run(Store.shared.setup.resolve(.hold(corner), in: mode), from: corner)
         case .ended:
@@ -250,8 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             click(at: volume)
         case "step":
             let steps = stepper.add(delta)
-            guard steps != 0, sliding.keys.count == 2, AXIsProcessTrusted() else { return }
-            for _ in 0..<min(abs(steps), 4) { Keys.press(sliding.keys[steps > 0 ? 0 : 1]) }
+            guard steps != 0, sliding.keys.count == 2, AXIsProcessTrusted() || Store.shared.rehearsal else { return }
+            if !Store.shared.rehearsal {
+                for _ in 0..<min(abs(steps), 4) { Keys.press(sliding.keys[steps > 0 ? 0 : 1]) }
+            }
             light.showStep(position: recognizer.position, side: side, forward: steps > 0, of: sliding)
             tick(.alignment)
         case "pair":
@@ -261,6 +283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let action = items[steps > 0 ? 0 : 1]
             guard action.id != "none" else { return }
             tick(.alignment)
+            if Store.shared.rehearsal {
+                light.showStep(position: recognizer.position, side: side, forward: steps > 0, of: action)
+                return
+            }
             if action.needsAccessibility && !AXIsProcessTrusted() { return }
             let isKey = action.id == "key"
             for _ in 0..<(isKey ? min(abs(steps), 4) : 1) { execute(action) }
@@ -285,7 +311,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func run(_ action: Assignment, from corner: Corner) {
+        guard action.id != "none" else { return }
         if Store.shared.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        if Store.shared.rehearsal {     // trying gestures out: show what would happen, do nothing
+            light.flash(corner, action, label: action.title)
+            return
+        }
         if action.needsAccessibility && !AXIsProcessTrusted() {
             light.flash(corner, action, label: L("Потрібен дозвіл", "Needs permission"))
             settings.show(mode: mode)
@@ -329,7 +360,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "kadr.history": press(AppShortcut.kadr("history", 4))
         case "bufer": press(AppShortcut.bufer)
         case "bufer.plain": press(AppShortcut.buferPlain)
-        case "app": NSWorkspace.shared.open(URL(fileURLWithPath: action.path ?? ""))
+        case "space.prev": press((123, .maskControl))
+        case "space.next": press((124, .maskControl))
+        case "fullscreen": press((3, [.maskCommand, .maskControl]))
+        case "spotlight": press((49, .maskCommand))
+        case "launchpad": Launch.launchpad()
+        case "theme": Launch.toggleTheme()
+        case "display.sleep": Launch.displaySleep()
+        case "screensaver": Launch.screensaver()
+        case "shortcut":
+            if !Launch.shortcut(action.text ?? "") { return L("Не вдалося", "Failed") }
+        case "url":
+            if !Launch.open(action.text ?? "") { return L("Не вдалося", "Failed") }
+        case "script":
+            if !Launch.script(action.text ?? "") { return L("Не вдалося", "Failed") }
+        case "app", "file": NSWorkspace.shared.open(URL(fileURLWithPath: action.path ?? ""))
         case "key": if let k = action.keys.first { Keys.press(k) }
         default: break
         }

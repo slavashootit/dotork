@@ -14,6 +14,7 @@ enum Config {
     static let activationDistance: Float = 0.04
     static let tapMaxTime: Double = 0.25
     static let tapMaxMove: Float = 0.03
+    static let doubleTapWindow: Double = 0.3  // a second tap in the same corner this soon is a double tap
     static let typingGuard: Double = 0.6      // ignore the trackpad right after typing
     static let clickSuppress: Double = 0.4    // swallow the tap-to-click that follows a corner tap
     static let smoothing: Double = 0.05
@@ -41,6 +42,7 @@ enum GestureEvent: Equatable {
     case began(Side)
     case slide(Side, Float)  // travel along the edge, fraction of the pad; up and right are positive
     case tap(Corner)
+    case doubleTap(Corner)   // only for corners in `doubleCorners`; the first tap still comes as `.tap`
     case hold(Corner)
     case fanOpen(Corner)
     case fanPick(Int?)       // the highlighted item changed
@@ -53,6 +55,7 @@ final class GestureRecognizer {
     var speed: Float = 0.9          // 1.0 = the whole pad moves a level 0→100 %
     var activeCorners: Set<Corner> = Set(Corner.allCases)   // corners with a tap action
     var holdCorners: Set<Corner> = []
+    var doubleCorners: Set<Corner> = []   // corners with a double-tap action
     var activeEdges: Set<Side> = [.left, .right]
     var fans: [Corner: Int] = [:]   // corners whose hold opens a fan, with its number of items
     var fanOnPress = true
@@ -82,6 +85,7 @@ final class GestureRecognizer {
 
     private var track: Track?
     private var blocked = false  // set by a second finger until every finger is lifted
+    private var lastTap: (corner: Corner, time: Double)?
 
     func handle(_ touches: [Touch], time: Double, context: Context = Context()) -> [GestureEvent] {
         var out: [GestureEvent] = []
@@ -92,7 +96,13 @@ final class GestureRecognizer {
             if track?.fan != nil { out.append(.fanClose(blocked || !enabled ? nil : track?.pick)); track = nil }
             if !blocked, enabled, let corner = tappedCorner(time: time) {
                 suppressUntil = now() + Config.clickSuppress
-                out.append(.tap(corner))
+                if let last = lastTap, last.corner == corner, time - last.time <= Config.doubleTapWindow {
+                    lastTap = nil
+                    out.append(.doubleTap(corner))
+                } else {
+                    lastTap = doubleCorners.contains(corner) ? (corner, time) : nil
+                    out.append(.tap(corner))
+                }
             }
             finish(&out)
             blocked = false
@@ -216,12 +226,15 @@ final class GestureRecognizer {
         if top && right { tr.corner = .topRight }
         if bottom && left { tr.corner = .bottomLeft }
         if bottom && right { tr.corner = .bottomRight }
-        if let c = tr.corner, !activeCorners.contains(c), !holdCorners.contains(c), fans[c] == nil { tr.corner = nil }
+        if let c = tr.corner, !activeCorners.contains(c), !doubleCorners.contains(c), !holdCorners.contains(c), fans[c] == nil {
+            tr.corner = nil
+        }
         return tr
     }
 
     private func tappedCorner(time: Double) -> Corner? {
-        guard let tr = track, !tr.active, let corner = tr.corner, activeCorners.contains(corner),
+        guard let tr = track, !tr.active, let corner = tr.corner,
+              activeCorners.contains(corner) || doubleCorners.contains(corner),
               tr.maxMove <= Config.tapMaxMove, time - tr.startTime <= Config.tapMaxTime else { return nil }
         return corner
     }

@@ -45,6 +45,7 @@ struct Assignment: Codable, Equatable {
     var name: String?
     var items: [Assignment]?    // "fan": the actions offered by the corner; "pair": swipe up or right, then down or left
     var repeats: Bool?          // "pair": run again and again while the finger keeps moving
+    var text: String?           // "shortcut": its name in Shortcuts; "url": the address; "script": the shell command
 
     static let maxFan = 5
     static func fan(_ items: [Assignment], _ name: String? = nil) -> Assignment { Assignment(id: "fan", name: name, items: items) }
@@ -77,11 +78,16 @@ struct Assignment: Codable, Equatable {
 
     struct Group { let title: String; let app: String?; let ids: [String] }
 
+    /// Actions the user fills in: a shortcut from the Shortcuts app, an address or a shell command.
+    static let textIDs = ["shortcut", "url", "script"]
+
     /// Actions for taps and fans. A group with `app` is offered only when that app is installed.
     static let tapGroups = [
         Group(title: L("Звук і музика", "Sound and music"), app: nil, ids: ["pause", "next", "previous", "mute"]),
         Group(title: L("Екран", "Screen"), app: nil, ids: ["shot.area", "shot.screen", "shot.panel", "lock"]),
-        Group(title: L("Вікна", "Windows"), app: nil, ids: ["mission", "windows", "desktop"]),
+        Group(title: L("Вікна", "Windows"), app: nil, ids: ["mission", "windows", "desktop", "space.prev", "space.next", "fullscreen"]),
+        Group(title: L("Система", "System"), app: nil,
+              ids: ["spotlight", "launchpad", "theme", "display.sleep", "screensaver"]),
         Group(title: L("Шепіт", "Shepit"), app: "ua.slava.shepit", ids: ["shepit", "shepit.mode"]),
         Group(title: "Kadr", app: "com.slava.kadr",
               ids: ["kadr", "kadr.window", "kadr.screen", "kadr.video", "kadr.history"]),
@@ -95,6 +101,11 @@ struct Assignment: Codable, Equatable {
         "shot.panel": L("Панель знімків", "Capture panel"), "lock": L("Заблокувати Мак", "Lock the Mac"),
         "mission": L("Усі вікна", "Mission Control"), "windows": L("Вікна програми", "App windows"),
         "desktop": L("Робочий стіл", "Show desktop"),
+        "space.prev": L("Попередній стіл", "Previous space"), "space.next": L("Наступний стіл", "Next space"),
+        "fullscreen": L("На весь екран", "Full screen window"),
+        "spotlight": "Spotlight", "launchpad": L("Усі програми", "Launchpad"),
+        "theme": L("Темна / світла тема", "Dark / light mode"), "display.sleep": L("Вимкнути екран", "Turn off display"),
+        "screensaver": L("Заставка", "Screen saver"),
         "shepit": L("Шепіт", "Shepit"), "shepit.mode": L("Режим Шепоту", "Shepit mode"),
         "kadr": L("Знімок", "Capture"), "kadr.window": L("Знімок вікна", "Capture window"),
         "kadr.screen": L("Весь екран", "Full screen"), "kadr.video": L("Запис відео", "Record video"),
@@ -110,7 +121,12 @@ struct Assignment: Codable, Equatable {
         "kadr.screen": "display", "kadr.video": "record.circle", "kadr.history": "clock.arrow.circlepath",
         "bufer": "doc.on.clipboard.fill", "bufer.plain": "textformat", "brightness": "sun.max.fill",
         "volume": "speaker.wave.2.fill", "key": "command", "step": "arrow.left.arrow.right", "app": "app.fill",
-        "fan": "circle.grid.cross.fill", "pair": "arrow.up.arrow.down"]
+        "fan": "circle.grid.cross.fill", "pair": "arrow.up.arrow.down",
+        "space.prev": "rectangle.lefthalf.inset.filled.arrow.left", "space.next": "rectangle.righthalf.inset.filled.arrow.right",
+        "fullscreen": "arrow.up.left.and.arrow.down.right", "spotlight": "magnifyingglass",
+        "launchpad": "square.grid.3x3.fill", "theme": "circle.lefthalf.filled", "display.sleep": "moon.zzz.fill",
+        "screensaver": "sparkles.tv", "shortcut": "square.stack.3d.up.fill", "url": "link", "script": "terminal.fill",
+        "file": "doc.fill"]
 
     /// SF Symbol name.
     var symbol: String { Self.symbols[id] ?? "minus" }
@@ -120,10 +136,18 @@ struct Assignment: Codable, Equatable {
         case "fan": return name ?? L("Віяло", "Fan")
         case "pair": return (items ?? []).filter { $0.id != "none" }.map(\.title).joined(separator: " / ")
         case "app": return ((path ?? "") as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
+        case "file": return ((path ?? "") as NSString).lastPathComponent
+        case "shortcut", "script": return name ?? Self.short(text) ?? L("Нічого", "Nothing")
+        case "url": return name ?? Self.short(URL(string: text ?? "")?.host ?? text) ?? L("Нічого", "Nothing")
         case "key": return name ?? keys.first?.label ?? L("Клавіші", "Keys")
         case "step": return name ?? keys.map(\.label).joined(separator: " / ")
         default: return Self.titles[id] ?? L("Нічого", "Nothing")
         }
+    }
+
+    private static func short(_ s: String?) -> String? {
+        guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+        return s.count > 28 ? String(s.prefix(27)) + "…" : s
     }
 
     var isCapture: Bool {
@@ -132,7 +156,8 @@ struct Assignment: Codable, Equatable {
 
     var needsAccessibility: Bool {
         if id == "fan" || id == "pair" { return items?.contains { $0.needsAccessibility } == true }
-        return !["none", "mute", "brightness", "volume", "app", "mission", "windows", "desktop"].contains(id)
+        return !["none", "mute", "brightness", "volume", "app", "file", "mission", "windows", "desktop", "launchpad", "theme",
+                 "display.sleep", "screensaver", "shortcut", "url", "script"].contains(id)
     }
 }
 
@@ -146,10 +171,15 @@ extension Side {
 
 enum Slot: String, CaseIterable {
     case tapTL, tapTR, tapBL, tapBR, holdTL, holdTR, holdBL, holdBR, edgeLeft, edgeRight, edgeTop, edgeBottom
+    case doubleTL, doubleTR, doubleBL, doubleBR
 
     static func tap(_ c: Corner) -> Slot {
         switch c { case .topLeft: return .tapTL; case .topRight: return .tapTR
                    case .bottomLeft: return .tapBL; case .bottomRight: return .tapBR }
+    }
+    static func double(_ c: Corner) -> Slot {
+        switch c { case .topLeft: return .doubleTL; case .topRight: return .doubleTR
+                   case .bottomLeft: return .doubleBL; case .bottomRight: return .doubleBR }
     }
     static func hold(_ c: Corner) -> Slot {
         switch c { case .topLeft: return .holdTL; case .topRight: return .holdTR

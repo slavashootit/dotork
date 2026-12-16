@@ -110,6 +110,7 @@ func selftest() -> Int32 {
         for c in Corner.allCases {
             settings.select(zone: .corner(c))
             pressAll("\(mode) tap \(c)") { settings.tapMenu(.tap(c), nil) }
+            pressAll("\(mode) double tap \(c)") { settings.tapMenu(.double(c), nil) }
             settings.setHold(.hold(c), kind: 2)
             expect(settings.current(.hold(c)).id == "none", "\(c): нічого")
             settings.setHold(.hold(c), kind: 1)
@@ -136,6 +137,11 @@ func selftest() -> Int32 {
             expect(a.id == "pair" && a.items?[0].id == "app" && a.items?[1].id == "pause", "\(s): програма і пауза на свайп")
         }
     }
+
+    settings.setRehearsal(true)
+    expect(Store.shared.rehearsal, "перевірка вмикається")
+    settings.setRehearsal(false)
+    expect(!Store.shared.rehearsal, "перевірка вимикається")
 
     // A shortcut recorded right in the row.
     settings.select(Setup.defaultID)

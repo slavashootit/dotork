@@ -3,9 +3,9 @@ import Cocoa
 import ServiceManagement
 
 final class SettingsWindow: NSObject, NSWindowDelegate {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1072, height: 592),
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1072, height: 652),
                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-    let pad = PadView(frame: NSRect(x: 24, y: 72, width: 690, height: 460))
+    let pad = PadView(frame: NSRect(x: 24, y: 92, width: 690, height: 460))
     private let modes = NSStackView(), panel = NSStackView(), footer = NSStackView()
     private let popover = NSPopover()
     private var monitor: Any?
@@ -36,11 +36,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         gear.setAccessibilityLabel(L("Налаштування", "Settings"))
         gear.toolTip = L("Налаштування", "Settings")
         gearButton = gear
+        rehearsalPill.symbol = "hand.tap.fill"
+        rehearsalPill.toolTip = L("Жести лише показують, що зробили б. Вимикається, коли закриваєш вікно.",
+                                  "Gestures only show what they would do. Turns off when you close the window.")
+        rehearsalPill.onPress = { [weak self] in self?.setRehearsal(!Store.shared.rehearsal) }
         panel.orientation = .vertical
         panel.alignment = .leading
         panel.spacing = 8
         footer.spacing = 12
-        for v in [modes, gear, panel, footer] as [NSView] {
+        for v in [modes, rehearsalPill, gear, panel, footer] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(v)
         }
@@ -48,7 +52,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             modes.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 88),
             modes.topAnchor.constraint(equalTo: root.topAnchor, constant: 10),
             modes.heightAnchor.constraint(equalToConstant: 32),
-            modes.trailingAnchor.constraint(lessThanOrEqualTo: gear.leadingAnchor, constant: -12),
+            modes.trailingAnchor.constraint(lessThanOrEqualTo: rehearsalPill.leadingAnchor, constant: -12),
+            rehearsalPill.trailingAnchor.constraint(equalTo: gear.leadingAnchor, constant: -8),
+            rehearsalPill.centerYAnchor.constraint(equalTo: modes.centerYAnchor),
             gear.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
             gear.centerYAnchor.constraint(equalTo: modes.centerYAnchor),
             panel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 742),
@@ -62,6 +68,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         refresh()
     }
     private weak var gearButton: NSView?
+    private let rehearsalPill = Pill(L("Перевірити", "Try out"))
+
+    /// Trying gestures out without running them.
+    func setRehearsal(_ on: Bool) {
+        Store.shared.rehearsal = on
+        rehearsalPill.selected = on
+        rehearsalPill.prominent = on
+        rehearsalPill.needsDisplay = true
+    }
 
     // MARK: State
 
@@ -106,6 +121,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         stopRecording()
+        setRehearsal(false)
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -183,8 +199,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func buildCorner(_ c: Corner) {
         let tap = Slot.tap(c), hold = Slot.hold(c)
-        put(makeLabel(L("Короткий тап", "Quick tap"), 12.5, .medium, 0.65), after: 6)
-        put(row(current(tap), inherited: inherited(tap)) { [weak self] r in self!.tapMenu(tap, r) }, after: 18)
+        put(row(current(tap), caption: L("Короткий тап", "Quick tap"), inherited: inherited(tap)) { [weak self] r in
+            self!.tapMenu(tap, r)
+        }, after: 6)
+        let double = Slot.double(c)
+        put(row(current(double), caption: L("Подвійний тап", "Double tap"), inherited: inherited(double)) { [weak self] r in
+            self!.tapMenu(double, r)
+        }, after: 18)
 
         let a = current(hold)
         put(makeLabel(L("Утримати або натиснути", "Hold or press"), 12.5, .medium, 0.65), after: 6)
@@ -295,6 +316,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                  icon: NSImage(systemSymbolName: "command", accessibilityDescription: nil)) { [weak self] in
             self?.record(in: row, apply)
         })
+        menu.addItem(ClosureItem(L("Відкрити файл чи теку…", "Open a file or folder…"), checked: current?.id == "file",
+                                 icon: NSImage(systemSymbolName: "doc.fill", accessibilityDescription: nil)) { [weak self] in
+            self?.chooseFile { apply(Assignment(id: "file", path: $0.path)) }
+        })
+        for id in Assignment.textIDs {
+            let words = Self.textPrompts[id]!
+            menu.addItem(ClosureItem(words.menu, checked: current?.id == id,
+                                     icon: NSImage(systemSymbolName: Assignment(id: id).symbol, accessibilityDescription: nil)) { [weak self] in
+                let old = current?.id == id ? current : nil
+                self?.askText(words.title, words.hint, words.placeholder, old?.text ?? "", name: old?.name) { text, name in
+                    apply(Assignment(id: id, name: name, text: text))
+                }
+            })
+        }
         return menu
     }
 
@@ -377,6 +412,54 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private func stopRecording() {
         if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
         recordingRow?.recording = false
+    }
+
+    // MARK: Your own actions
+
+    private static let textPrompts: [String: (menu: String, title: String, hint: String, placeholder: String)] = [
+        "shortcut": (L("Запустити швидку команду…", "Run a shortcut…"), L("Швидка команда", "Shortcut"),
+                     L("Назва так, як у програмі «Швидкі команди».", "The name exactly as in the Shortcuts app."),
+                     L("Наприклад: Нотатка дня", "For example: Daily note")),
+        "url": (L("Відкрити посилання…", "Open a link…"), L("Посилання", "Link"),
+                L("Сайт, mailto: чи посилання на програму, як-от obsidian://.", "A website, mailto: or an app link such as obsidian://."),
+                "https://"),
+        "script": (L("Виконати команду…", "Run a command…"), L("Команда терміналу", "Terminal command"),
+                   L("Виконується у zsh від твого імені, без вікна. Став лише ту, якій довіряєш.",
+                     "Runs in zsh as you, without a window. Only use one you trust."),
+                   "open -a Music")]
+
+    /// One line of text and an optional short name for the light and the menu.
+    private func askText(_ title: String, _ hint: String, _ placeholder: String, _ value: String, name: String?,
+                         _ done: @escaping (String, String?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = hint
+        let field = NSTextField(string: value)
+        field.placeholderString = placeholder
+        let label = NSTextField(string: name ?? "")
+        label.placeholderString = L("Підпис (можна не писати)", "Label (optional)")
+        let stack = NSStackView(views: [field, label])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        stack.frame = NSRect(x: 0, y: 0, width: 320, height: 56)
+        for f in [field, label] { f.widthAnchor.constraint(equalToConstant: 320).isActive = true }
+        alert.accessoryView = stack
+        alert.addButton(withTitle: L("Зберегти", "Save"))
+        alert.addButton(withTitle: L("Скасувати", "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let caption = label.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard response == .alertFirstButtonReturn, !text.isEmpty else { return }
+            done(text, caption.isEmpty ? nil : caption)
+        }
+    }
+
+    private func chooseFile(_ done: @escaping (URL) -> Void) {
+        let open = NSOpenPanel()
+        open.canChooseDirectories = true
+        open.prompt = L("Обрати", "Choose")
+        open.beginSheetModal(for: window) { if $0 == .OK, let url = open.url { done(url) } }
     }
 
     // MARK: Apps

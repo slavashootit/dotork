@@ -27,6 +27,9 @@ final class Store {
     var enabled: Bool { get { flag("enabled") } set { d.set(newValue, forKey: "enabled") } }
     var fanOnPress: Bool { get { flag("fanOnPress") } set { d.set(newValue, forKey: "fanOnPress") } }
     var haptics: Bool { get { flag("haptics") } set { d.set(newValue, forKey: "haptics") } }
+    /// Trying gestures out: the light shows what would run, nothing runs. Not saved; off when the window closes.
+    var rehearsal = false
+
     var speed: Float {
         get { d.object(forKey: "speed") == nil ? 0.9 : d.float(forKey: "speed") }
         set { d.set(newValue, forKey: "speed") }

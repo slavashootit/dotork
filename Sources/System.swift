@@ -205,3 +205,51 @@ enum AppShortcut {
         return f
     }
 }
+
+/// Actions that start another program: Shortcuts, a shell command, the system appearance, the display.
+enum Launch {
+    /// Runs in the background; the output is thrown away. Returns false when it could not start.
+    @discardableResult
+    static func run(_ tool: String, _ arguments: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = arguments
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run(); return true } catch { return false }
+    }
+
+    /// A shortcut from the Shortcuts app, by its name.
+    static func shortcut(_ name: String) -> Bool { run("/usr/bin/shortcuts", ["run", name]) }
+
+    /// The user's own command, in their login shell so their PATH works.
+    static func script(_ command: String) -> Bool { run("/bin/zsh", ["-lc", command]) }
+
+    static func displaySleep() { run("/usr/bin/pmset", ["displaysleepnow"]) }
+
+    /// Dark or light mode. macOS asks once for permission to control System Events.
+    static func toggleTheme() {
+        let source = "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"
+        run("/usr/bin/osascript", ["-e", source])
+    }
+
+    /// Launchpad until macOS 15, the Apps window after it.
+    static func launchpad() {
+        for path in ["/System/Applications/Launchpad.app", "/System/Applications/Apps.app"]
+        where FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            return
+        }
+    }
+
+    static func screensaver() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app"))
+    }
+
+    /// Any address the Mac can open: a web page, mailto:, obsidian:// and so on. A bare domain becomes https.
+    static func open(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let url = URL(string: t.contains(":") ? t : "https://" + t) else { return false }
+        return NSWorkspace.shared.open(url)
+    }
+}

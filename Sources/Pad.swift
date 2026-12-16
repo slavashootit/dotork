@@ -128,7 +128,7 @@ final class PadView: NSView {
         }
         for corner in Corner.allCases {
             let z = Zone.corner(corner), hot = heat(z)
-            let used = setup.resolve(.tap(corner), in: mode).id != "none" || setup.resolve(.hold(corner), in: mode).id != "none"
+            let used = [Slot.tap(corner), .double(corner), .hold(corner)].contains { setup.resolve($0, in: mode).id != "none" }
             let left = corner == .topLeft || corner == .bottomLeft, top = corner == .topLeft || corner == .topRight
             drawGlow(center: CGPoint(x: left ? 0 : w, y: top ? h : 0), rx: 200, ry: 150,
                      color: hot > 0.5 ? Palette.amber : .white, alpha: (used ? 0.17 : 0.05) + 0.3 * hot)
