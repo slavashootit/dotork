@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dotork: жести на краях трекпада Mac</title>
+<meta name="description" content="Dotork робить із країв і кутів трекпада кнопки: гучність, яскравість, пауза, знімок екрана чи будь-яка програма. Безкоштовно, для Mac з Apple Silicon.">
+<meta property="og:title" content="Dotork: жести на краях трекпада Mac">
+<meta property="og:description" content="Dotork робить із країв і кутів трекпада кнопки: гучність, яскравість, пауза, знімок екрана чи будь-яка програма. Безкоштовно, для Mac з Apple Silicon.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://slavashootit.github.io/dotork/">
+<meta property="og:image" content="https://slavashootit.github.io/dotork/img/og-uk.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d1014">
+<link rel="canonical" href="https://slavashootit.github.io/dotork/">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/dotork/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/dotork/en/">
+<link rel="alternate" hreflang="x-default" href="https://slavashootit.github.io/dotork/">
+<link rel="icon" href="img/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="fonts/fixel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#gestures">Перейти до змісту</a>
+
+<div class="screen">
+  <header class="top">
+    <a class="logo" href="#"><img src="img/icon.png" alt="" width="34" height="34">Dotork</a>
+    <nav aria-label="Розділи"><a href="#gestures">Жести</a><a href="#settings">Налаштування</a><a href="#install">Встановлення</a><a href="https://github.com/slavashootit/dotork">GitHub</a></nav>
+    <a class="lang" href="en/" lang="en" hreflang="en">English</a>
+  </header>
+  <div class="say">
+    <h1><span>У трекпада є краї.</span><span>Тепер вони працюють.</span></h1>
+    <div class="row">
+      <p class="lead">Проведи пальцем уздовж краю, і зміниться гучність. Торкнися кута, і музика стане на паузу. Решту дій для країв і кутів обираєш ти.</p>
+      <div class="get"><a class="btn" href="https://github.com/slavashootit/dotork/releases/latest/download/Dotork.dmg">Завантажити для Mac</a><p class="meta" id="meta">Безкоштовно. macOS 14 або новіша, Apple Silicon</p></div>
+    </div>
+  </div>
+  <div class="desk">
+    <p class="hint">Спробуй просто тут, замість екрана буде ця сторінка. Проведи по краю трекпада або затисни кут.</p>
+    <div class="plays" role="group" aria-label="Показати жест"><button type="button" data-play="volume" aria-pressed="false">Гучність</button><button type="button" data-play="brightness" aria-pressed="false">Яскравість</button><button type="button" data-play="tap" aria-pressed="false">Тап у куті</button><button type="button" data-play="fan" aria-pressed="false">Віяло</button></div>
+    <div class="deck">
+      <div class="keys" aria-hidden="true"><i>fn</i><i>⌃</i><i>⌥</i><i>cmd</i><i></i><i>cmd</i><i>⌥</i><i>←</i><i>→</i></div>
+      <div class="padwrap">
+        <div class="pad" role="img" aria-label="Трекпад для проби. Ті самі жести показують кнопки вище.">
+          <span class="bar l"></span><span class="bar r"></span>
+          <b class="tl">Пауза<small>затисни: музика</small></b><b class="tr">Без звуку<small>затисни: екран</small></b><b class="bl"><small>затисни: вікна</small></b><b class="br"><small>затисни: програми</small></b><b class="el">Яскравість</b><b class="er">Гучність</b>
+          <span class="tip"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="fx" aria-hidden="true">
+    <div class="dim"></div>
+    <div class="edge l" style="--v:.8"><i></i><p><b>80</b>Яскравість</p></div>
+    <div class="edge r" style="--v:.6"><i></i><p><b>60</b>Гучність</p></div>
+    <div class="flash c-tl"><span></span><span></span><p></p></div>
+    <div class="fan c-tr"></div>
+    <div class="shot"></div>
+  </div>
+</div>
+
+<main>
+  <section id="gestures">
+    <h2>Три рухи, які легко запам’ятати</h2>
+    <ul class="moves">
+      <li><div class="mini m1" aria-hidden="true"><u></u><i></i></div><h3>Проведи</h3><p>Уздовж лівого краю змінюється яскравість, уздовж правого гучність. Світло на екрані росте за пальцем, а трекпад клацає на кожній десятій частині шкали.</p></li>
+      <li><div class="mini m2" aria-hidden="true"><u></u><i></i></div><h3>Торкнися</h3><p>Короткий тап у куті ставить музику на паузу або вимикає звук. Звичайний клік у куті працює, як і раніше.</p></li>
+      <li><div class="mini m3" aria-hidden="true"><em style="--r:128px;--t:16px"></em><em style="--r:120px;--t:50px"></em><em class="p" style="--r:102px;--t:84px"></em><em style="--r:66px;--t:118px"></em><i></i></div><h3>Затисни</h3><p>З кута розгортається віяло, до п’яти дій. Ведеш палець до потрібної й відпускаєш. Передумав: поверни палець назад.</p></li>
+    </ul>
+  </section>
+
+  <section id="settings">
+    <h2>Усе налаштовується на схемі трекпада</h2>
+    <p class="sub">Клацни кут або край, і праворуч з’являться його дії. Торкнися справжнього трекпада, і палець видно на схемі.</p>
+    <div class="win"><img src="img/window-corner-uk.webp" width="1800" height="995" loading="lazy" alt="Вікно Dotork: схема трекпада з розгорнутим віялом у верхньому правому куті та список його дій"></div>
+    <div class="pairs">
+      <div><h3>Готові дії</h3><p>Музика, знімки екрана, вікна, блокування. Для кута чи свайпу досить обрати зі списку.</p></div>
+      <div><h3>Свої клавіші</h3><p>Натисни сполучення один раз, і жест його запам’ятає.</p></div>
+      <div><h3>Будь-яка програма</h3><p>Постав на кут Telegram чи Нотатки й відкривай їх одним рухом.</p></div>
+    </div>
+  </section>
+
+  <section class="duo">
+    <div><h2>На один край дві дії</h2><p>Край може плавно міняти рівень, а може виконувати різне: свайп в один бік відкриває програму, в інший робить знімок.</p><p>Для кожної програми є власний режим. Додай, наприклад, монтажну програму, і її жести вмикатимуться самі, щойно вона попереду. Звичайний режим при цьому лишається незмінним.</p></div>
+    <img src="img/window-pair-uk.webp" width="1800" height="995" loading="lazy" alt="Вікно Dotork: для верхнього краю вибрано дві дії, свайп праворуч показує всі вікна, ліворуч робочий стіл">
+  </section>
+
+  <section>
+    <h2>Що варто знати наперед</h2>
+    <dl class="facts">
+      <dt>Дозвіл</dt><dd>Гучність і яскравість працюють одразу. Щоб кути натискали клавіші, macOS попросить увімкнути Dotork в «Універсальному доступі».</dd>
+      <dt>Яскравість</dt><dd>Змінюється лише на вбудованому екрані Мака. Зовнішні монітори Dotork не чіпає.</dd>
+      <dt>Оновлення macOS</dt><dd>Дотики читаються через закриту частину системи: іншого способу Apple не дає. Велике оновлення macOS може це зламати, тоді знадобиться нова версія Dotork.</dd>
+      <dt>Де перевірено</dt><dd>MacBook Pro з M4 Pro, macOS 27.2. На інших моделях з Apple Silicon має працювати так само, але я цього не перевіряв. Помітиш збій, <a href="https://github.com/slavashootit/dotork/issues">напиши на GitHub</a>.</dd>
+      <dt>Інтернет</dt><dd>Потрібен лише для того, щоб дізнатися про нову версію на GitHub. Про твої дотики Dotork нікуди не звітує.</dd>
+    </dl>
+  </section>
+
+  <section id="install">
+    <h2>Встановлення</h2>
+    <ol class="steps">
+      <li><h3>Перетягни</h3><p>Відкрий <b>Dotork.dmg</b> і перетягни програму в Applications.</p></li>
+      <li><h3>Дозволь запуск</h3><p>Платного сертифіката Apple в Dotork немає, тож macOS перепитає. Відкрий «Системні параметри», розділ «Конфіденційність і безпека», і натисни «Все одно відкрити». Це один раз.</p></li>
+      <li><h3>Увімкни доступ</h3><p>У вікні Dotork натисни «Відкрити налаштування» й увімкни його в списку. Потім вікно можна закрити: жести працюють далі.</p></li>
+    </ol>
+    <p class="last"><a class="btn" href="https://github.com/slavashootit/dotork/releases/latest/download/Dotork.dmg">Завантажити для Mac</a></p>
+  </section>
+</main>
+
+<footer><span>Dotork створено на основі <a href="https://github.com/millerroman/rimshot">Rimshot</a> від millerroman. Відкритий код, ліцензія MIT.</span><a href="https://github.com/slavashootit/dotork">GitHub</a><a href="https://github.com/slavashootit/dotork/releases">Усі версії</a><a href="https://vymiry.com/code/">Інші мої застосунки</a></footer>
+
+<template id="i-pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l8-7zM15 5h2.500v14H15zM19.5 5H22v14h-2.500z"/></svg></template>
+<template id="i-next"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5v14l8-7zM11 5v14l8-7zM19.5 5H22v14h-2.500z"/></svg></template>
+<template id="i-previous"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 5v14l-8-7zM13 5v14l-8-7zM2 5h2.500v14H2z"/></svg></template>
+<template id="i-mute"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM15 9l6 6M21 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></template>
+<template id="i-shot1"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></template>
+<template id="i-shot2"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18v12H3zM9 18h6v2H9z"/></svg></template>
+<template id="i-panel"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 6l1.5-2h5L16 6h5v14H3V6zm4 3.500a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill-rule="evenodd"/></svg></template>
+<template id="i-lock"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0110 0v3h2v11H5V10zm2.5 0h5V7a2.5 2.5 0 00-5 0z" fill-rule="evenodd"/></svg></template>
+<template id="i-mission"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h8v7H3zM13 4h8v16h-8zM3 13h8v7H3z"/></svg></template>
+<template id="i-windows"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h13v4H7v9H3zM9 9h12v12H9z"/></svg></template>
+<template id="i-desktop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18v16H3zm2 3v7h14V7zm3 9v2h8v-2z" fill-rule="evenodd"/></svg></template>
+<template id="i-finder"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5h7l2 2h9v12H3z"/></svg></template>
+<template id="i-safari"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm4.5 5.500l-3 6-6 3 3-6z" fill-rule="evenodd"/></svg></template>
+<template id="i-notes"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 3h16v18H4zm3 5v2h10V8zm0 4v2h10v-2zm0 4v2h6v-2z" fill-rule="evenodd"/></svg></template>
+<template id="i-settings"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM10.5 2h3l.5 3 2.5 1 2.5-1.7 2 2L19.3 9l1 2.5 2.7.5v3l-2.7.5-1 2 1.7 2.5-2 2-2.5-1.7-2.5 1-.5 2.700h-3l-.5-2.7-2.5-1L5 22l-2-2 1.7-2.5-1-2L1 15v-3l2.7-.5 1-2.500L3 6.300l2-2L7.5 6 10 5z" fill-rule="evenodd"/></svg></template>
+<script type="application/json" id="demo-text">{"names": {"pause": "Пауза", "next": "Наступний трек", "previous": "Попередній трек", "mute": "Без звуку", "shot1": "Знімок області", "shot2": "Знімок екрана", "panel": "Панель знімків", "lock": "Заблокувати Мак", "mission": "Усі вікна", "windows": "Вікна програми", "desktop": "Робочий стіл", "finder": "Finder", "safari": "Safari", "notes": "Нотатки", "settings": "Параметри"}, "fans": {"tl": ["pause", "next", "previous", "mute"], "tr": ["shot1", "shot2", "panel", "lock"], "bl": ["mission", "windows", "desktop"], "br": ["finder", "safari", "notes", "settings"]}, "taps": {"tl": "pause", "tr": "mute"}, "paused": "Пауза", "playing": "Грає", "muted": "Без звуку", "sound": "Звук увімкнено", "point": ",", "meta": "Версія {v}, {mb} МБ. Безкоштовно, macOS 14+, Apple Silicon"}</script>
+<script src="demo.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+// Volume (CoreAudio), brightness (DisplayServices), media keys and app shortcuts.
+import Cocoa
+import CoreAudio
+import AudioToolbox
+
+enum Volume {
+    private static var device: AudioDeviceID? {
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                           mScope: kAudioObjectPropertyScopeGlobal,
+                                           mElement: kAudioObjectPropertyElementMain)
+        let err = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &id)
+        return err == noErr && id != 0 ? id : nil
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// nil when the output has no software volume (many HDMI monitors).
+    static var level: Float? {
+        guard let d = device else { return nil }
+        var a = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var v: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(d, &a),
+              AudioObjectIsPropertySettable(d, &a, &settable) == noErr, settable.boolValue,
+              AudioObjectGetPropertyData(d, &a, 0, nil, &size, &v) == noErr else { return nil }
+        return v
+    }
+
+    static func set(_ value: Float) {
+        guard let d = device else { return }
+        var a = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var v = Float32(min(1, max(0, value)))
+        AudioObjectSetPropertyData(d, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &v)
+        if v > 0, muted == true { setMuted(false) }
+    }
+
+    static var muted: Bool? {
+        guard let d = device else { return nil }
+        var a = address(kAudioDevicePropertyMute)
+        var v: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectHasProperty(d, &a), AudioObjectGetPropertyData(d, &a, 0, nil, &size, &v) == noErr
+        else { return nil }
+        return v != 0
+    }
+
+    static func setMuted(_ muted: Bool) {
+        guard let d = device else { return }
+        var a = address(kAudioDevicePropertyMute)
+        var v: UInt32 = muted ? 1 : 0
+        AudioObjectSetPropertyData(d, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v)
+    }
+}
+
+/// Built-in display only.
+final class Brightness {
+    private typealias GetFn = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
+    private typealias SetFn = @convention(c) (UInt32, Float) -> Int32
+    private static let lib = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+    private static let getFn = lib.flatMap { dlsym($0, "DisplayServicesGetBrightness") }.map { unsafeBitCast($0, to: GetFn.self) }
+    private static let setFn = lib.flatMap { dlsym($0, "DisplayServicesSetBrightness") }.map { unsafeBitCast($0, to: SetFn.self) }
+
+    private var smoother: Smoother?
+    private var timer: Timer?
+    private var lastTick = 0.0
+    var onChange: ((Float) -> Void)?
+
+    static var builtIn: CGDirectDisplayID? {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var n: UInt32 = 0
+        CGGetActiveDisplayList(16, &ids, &n)
+        return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+    }
+
+    func change(by delta: Float) {
+        guard let get = Self.getFn, Self.setFn != nil, let display = Self.builtIn else { return }
+        if smoother == nil {
+            var current: Float = 0
+            _ = get(display, &current)
+            smoother = Smoother(value: current)
+        }
+        smoother?.add(delta)
+        onChange?(smoother!.current)
+        if timer == nil {
+            lastTick = ProcessInfo.processInfo.systemUptime
+            let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick(display) }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
+    }
+
+    private func tick(_ display: CGDirectDisplayID) {
+        guard var s = smoother, let set = Self.setFn else { return stop() }
+        let now = ProcessInfo.processInfo.systemUptime
+        let v = s.step(dt: now - lastTick)
+        lastTick = now
+        smoother = s
+        _ = set(display, v)
+        onChange?(v)
+        if s.settled { stop() }
+    }
+
+    private func stop() {
+        timer?.invalidate()
+        timer = nil
+        smoother = nil
+    }
+}
+
+enum Keys {
+    /// Media key (play/pause, volume). Needs Accessibility.
+    static func media(_ key: Int32) {
+        for down in [true, false] {
+            let flags: UInt = down ? 0xa00 : 0xb00
+            let data1 = (Int(key) << 16) | ((down ? 0xa : 0xb) << 8)
+            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: flags),
+                               timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
+                .cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    static func press(_ code: CGKeyCode, _ flags: CGEventFlags) {
+        var flags = flags
+        if (123...126).contains(code) { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
+        }
+    }
+
+    static func press(_ s: Shortcut) { press(CGKeyCode(s.code), CGEventFlags(rawValue: s.flags)) }
+}
+
+enum MissionControl {
+    /// nil: all windows, "1": the desktop, "2": the windows of the app in front.
+    static func open(_ argument: String?) {
+        let how = NSWorkspace.OpenConfiguration()
+        how.arguments = argument.map { [$0] } ?? []
+        how.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                           configuration: how)
+    }
+}
+
+/// Shortcuts are read from the apps' own settings, so changing them there keeps Dotork working.
+enum AppShortcut {
+    static var shepit: (CGKeyCode, CGEventFlags) {
+        let path = NSHomeDirectory() + "/Library/Application Support/Shepit/settings.json"
+        if let data = FileManager.default.contents(atPath: path),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let s = json["toggleShortcut"] as? [String: Any],
+           let code = s["keyCode"] as? Int, let mods = s["modifiers"] as? Int {
+            return (CGKeyCode(code), CGEventFlags(rawValue: UInt64(mods)))
+        }
+        return (49, .maskAlternate)
+    }
+
+    static var shepitMode: (CGKeyCode, CGEventFlags) {
+        let path = NSHomeDirectory() + "/Library/Application Support/Shepit/settings.json"
+        if let data = FileManager.default.contents(atPath: path),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let s = json["changeModeShortcut"] as? [String: Any],
+           let code = s["keyCode"] as? Int, let mods = s["modifiers"] as? Int {
+            return (CGKeyCode(code), CGEventFlags(rawValue: UInt64(mods)))
+        }
+        return (40, [.maskAlternate, .maskShift])
+    }
+
+    /// `name` is Kadr's own action name; the fallback is Kadr's default ⌥⇧ key.
+    static func kadr(_ name: String, _ fallback: CGKeyCode) -> (CGKeyCode, CGEventFlags) {
+        if let data = CFPreferencesCopyAppValue("hotkey.\(name)" as CFString, "com.slava.kadr" as CFString) as? Data,
+           let c = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let code = c["keyCode"] as? Int, let mods = c["modifiers"] as? Int {
+            return (CGKeyCode(code), carbon(mods))
+        }
+        return (fallback, [.maskAlternate, .maskShift])
+    }
+
+    static var bufer: (CGKeyCode, CGEventFlags) { buferKey("showShortcut", [.maskCommand, .maskShift]) }
+    static var buferPlain: (CGKeyCode, CGEventFlags) {
+        buferKey("plainShortcut", [.maskCommand, .maskShift, .maskAlternate])
+    }
+
+    private static func buferKey(_ key: String, _ fallback: CGEventFlags) -> (CGKeyCode, CGEventFlags) {
+        if let s = CFPreferencesCopyAppValue(key as CFString, "com.slava.bufer" as CFString) as? [String: Any],
+           let code = s["code"] as? Int, let mods = s["mods"] as? Int {
+            return (CGKeyCode(code), carbon(mods))
+        }
+        return (9, fallback)
+    }
+
+    private static func carbon(_ m: Int) -> CGEventFlags {
+        var f: CGEventFlags = []
+        if m & 256 != 0 { f.insert(.maskCommand) }
+        if m & 512 != 0 { f.insert(.maskShift) }
+        if m & 2048 != 0 { f.insert(.maskAlternate) }
+        if m & 4096 != 0 { f.insert(.maskControl) }
+        return f
+    }
+}

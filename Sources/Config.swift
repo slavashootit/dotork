@@ -1,0 +1,255 @@
+// What each gesture does, and the per-app modes. No system calls: covered by Tests/main.swift.
+import Foundation
+
+/// The interface is in Ukrainian or English, by the first language of the Mac. `--lang en` overrides it.
+enum Language {
+    static let isUkrainian: Bool = {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--lang"), i + 1 < args.count { return args[i + 1] == "uk" }
+        return Locale.preferredLanguages.first?.hasPrefix("uk") == true
+    }()
+}
+
+func L(_ uk: String, _ en: String) -> String { Language.isUkrainian ? uk : en }
+
+struct Shortcut: Codable, Equatable {
+    var code: Int
+    var flags: UInt64   // same bits as CGEventFlags and NSEvent.ModifierFlags
+
+    static let shift: UInt64 = 1 << 17, control: UInt64 = 1 << 18, option: UInt64 = 1 << 19, command: UInt64 = 1 << 20
+
+    private static let names: [Int: String] = [
+        0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X", 8: "C", 9: "V", 11: "B", 12: "Q", 13: "W",
+        14: "E", 15: "R", 16: "Y", 17: "T", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9",
+        26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "O", 32: "U", 33: "[", 34: "I", 35: "P", 36: "↩", 37: "L",
+        38: "J", 39: "'", 40: "K", 41: ";", 42: "\\", 43: ",", 44: "/", 45: "N", 46: "M", 47: ".", 48: "⇥",
+        49: L("Пробіл", "Space"), 50: "`", 51: "⌫", 53: "Esc", 96: "F5", 97: "F6", 98: "F7", 99: "F3", 100: "F8", 101: "F9",
+        103: "F11", 109: "F10", 111: "F12", 115: "Home", 116: "PgUp", 117: "⌦", 118: "F4", 119: "End",
+        120: "F2", 121: "PgDn", 122: "F1", 123: "←", 124: "→", 125: "↓", 126: "↑"]
+
+    var label: String {
+        var s = ""
+        if flags & Self.control != 0 { s += "⌃" }
+        if flags & Self.option != 0 { s += "⌥" }
+        if flags & Self.shift != 0 { s += "⇧" }
+        if flags & Self.command != 0 { s += "⌘" }
+        return s + (Self.names[code] ?? L("клавіша \(code)", "key \(code)"))
+    }
+}
+
+/// One action for one gesture. `keys`: one shortcut for "key", forward then back for "step".
+struct Assignment: Codable, Equatable {
+    var id: String
+    var keys: [Shortcut] = []
+    var path: String?
+    var name: String?
+    var items: [Assignment]?    // "fan": the actions offered by the corner; "pair": swipe up or right, then down or left
+    var repeats: Bool?          // "pair": run again and again while the finger keeps moving
+
+    static let maxFan = 5
+    static func fan(_ items: [Assignment], _ name: String? = nil) -> Assignment { Assignment(id: "fan", name: name, items: items) }
+
+    /// Any two actions, one for each direction of a swipe.
+    static func pair(_ forward: Assignment, _ back: Assignment, repeats: Bool = false) -> Assignment {
+        Assignment(id: "pair", items: [forward, back], repeats: repeats ? true : nil)
+    }
+
+    static let none = Assignment(id: "none")
+    static func key(_ code: Int, _ flags: UInt64 = 0, _ name: String? = nil) -> Assignment {
+        Assignment(id: "key", keys: [Shortcut(code: code, flags: flags)], name: name)
+    }
+
+    enum StepPreset: CaseIterable { case frames, cuts, zoom, undo, tabs }
+
+    static func step(_ p: StepPreset) -> Assignment {
+        func make(_ name: String, _ f: (Int, UInt64), _ b: (Int, UInt64)) -> Assignment {
+            Assignment(id: "step", keys: [Shortcut(code: f.0, flags: f.1), Shortcut(code: b.0, flags: b.1)], name: name)
+        }
+        let cmd = Shortcut.command, ctrl = Shortcut.control, shift = Shortcut.shift
+        switch p {
+        case .frames: return make(L("Кадри", "Frames"), (124, 0), (123, 0))
+        case .cuts: return make(L("Між склейками", "Edit points"), (125, 0), (126, 0))
+        case .zoom: return make(L("Масштаб", "Zoom"), (24, cmd), (27, cmd))
+        case .undo: return make(L("Повернути / скасувати", "Redo / undo"), (6, cmd | shift), (6, cmd))
+        case .tabs: return make(L("Вкладки", "Tabs"), (48, ctrl), (48, ctrl | shift))
+        }
+    }
+
+    struct Group { let title: String; let app: String?; let ids: [String] }
+
+    /// Actions for taps and fans. A group with `app` is offered only when that app is installed.
+    static let tapGroups = [
+        Group(title: L("Звук і музика", "Sound and music"), app: nil, ids: ["pause", "next", "previous", "mute"]),
+        Group(title: L("Екран", "Screen"), app: nil, ids: ["shot.area", "shot.screen", "shot.panel", "lock"]),
+        Group(title: L("Вікна", "Windows"), app: nil, ids: ["mission", "windows", "desktop"]),
+        Group(title: L("Шепіт", "Shepit"), app: "ua.slava.shepit", ids: ["shepit", "shepit.mode"]),
+        Group(title: "Kadr", app: "com.slava.kadr",
+              ids: ["kadr", "kadr.window", "kadr.screen", "kadr.video", "kadr.history"]),
+        Group(title: "Bufer", app: "com.slava.bufer", ids: ["bufer", "bufer.plain"])]
+    static let slideChoices = ["brightness", "volume"]
+
+    private static let titles: [String: String] = [
+        "pause": L("Пауза", "Play / pause"), "next": L("Наступний трек", "Next track"),
+        "previous": L("Попередній трек", "Previous track"), "mute": L("Без звуку", "Mute"),
+        "shot.area": L("Знімок області", "Capture area"), "shot.screen": L("Знімок екрана", "Capture screen"),
+        "shot.panel": L("Панель знімків", "Capture panel"), "lock": L("Заблокувати Мак", "Lock the Mac"),
+        "mission": L("Усі вікна", "Mission Control"), "windows": L("Вікна програми", "App windows"),
+        "desktop": L("Робочий стіл", "Show desktop"),
+        "shepit": L("Шепіт", "Shepit"), "shepit.mode": L("Режим Шепоту", "Shepit mode"),
+        "kadr": L("Знімок", "Capture"), "kadr.window": L("Знімок вікна", "Capture window"),
+        "kadr.screen": L("Весь екран", "Full screen"), "kadr.video": L("Запис відео", "Record video"),
+        "kadr.history": L("Історія знімків", "Capture history"),
+        "bufer": L("Буфер", "Clipboard"), "bufer.plain": L("Без форматування", "Paste plain"),
+        "brightness": L("Яскравість", "Brightness"), "volume": L("Гучність", "Volume")]
+
+    private static let symbols: [String: String] = [
+        "pause": "playpause.fill", "next": "forward.fill", "previous": "backward.fill", "mute": "speaker.slash.fill",
+        "shot.area": "rectangle.dashed", "shot.screen": "display", "shot.panel": "camera.viewfinder", "lock": "lock.fill",
+        "mission": "rectangle.3.group.fill", "windows": "macwindow.on.rectangle", "desktop": "menubar.dock.rectangle",
+        "shepit": "mic.fill", "shepit.mode": "text.bubble.fill", "kadr": "rectangle.dashed", "kadr.window": "macwindow",
+        "kadr.screen": "display", "kadr.video": "record.circle", "kadr.history": "clock.arrow.circlepath",
+        "bufer": "doc.on.clipboard.fill", "bufer.plain": "textformat", "brightness": "sun.max.fill",
+        "volume": "speaker.wave.2.fill", "key": "command", "step": "arrow.left.arrow.right", "app": "app.fill",
+        "fan": "circle.grid.cross.fill", "pair": "arrow.up.arrow.down"]
+
+    /// SF Symbol name.
+    var symbol: String { Self.symbols[id] ?? "minus" }
+
+    var title: String {
+        switch id {
+        case "fan": return name ?? L("Віяло", "Fan")
+        case "pair": return (items ?? []).filter { $0.id != "none" }.map(\.title).joined(separator: " / ")
+        case "app": return ((path ?? "") as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
+        case "key": return name ?? keys.first?.label ?? L("Клавіші", "Keys")
+        case "step": return name ?? keys.map(\.label).joined(separator: " / ")
+        default: return Self.titles[id] ?? L("Нічого", "Nothing")
+        }
+    }
+
+    var isCapture: Bool {
+        id.hasPrefix("shot.") || ["kadr", "kadr.window", "kadr.screen", "kadr.video"].contains(id)
+    }
+
+    var needsAccessibility: Bool {
+        if id == "fan" || id == "pair" { return items?.contains { $0.needsAccessibility } == true }
+        return !["none", "mute", "brightness", "volume", "app", "mission", "windows", "desktop"].contains(id)
+    }
+}
+
+extension Side {
+    /// The two directions of a swipe along this edge: forward (up, right), then back.
+    var directions: [(arrow: String, name: String)] {
+        isVertical ? [("↑", L("Вгору", "Up")), ("↓", L("Вниз", "Down"))]
+                   : [("→", L("Праворуч", "Right")), ("←", L("Ліворуч", "Left"))]
+    }
+}
+
+enum Slot: String, CaseIterable {
+    case tapTL, tapTR, tapBL, tapBR, holdTL, holdTR, holdBL, holdBR, edgeLeft, edgeRight, edgeTop, edgeBottom
+
+    static func tap(_ c: Corner) -> Slot {
+        switch c { case .topLeft: return .tapTL; case .topRight: return .tapTR
+                   case .bottomLeft: return .tapBL; case .bottomRight: return .tapBR }
+    }
+    static func hold(_ c: Corner) -> Slot {
+        switch c { case .topLeft: return .holdTL; case .topRight: return .holdTR
+                   case .bottomLeft: return .holdBL; case .bottomRight: return .holdBR }
+    }
+    static func edge(_ s: Side) -> Slot {
+        switch s { case .left: return .edgeLeft; case .right: return .edgeRight
+                   case .top: return .edgeTop; case .bottom: return .edgeBottom }
+    }
+}
+
+/// A mode: its id is the bundle identifier of the app it switches on for.
+struct Profile: Codable, Equatable {
+    var id: String
+    var name: String
+    var slots: [String: Assignment]   // only what differs from the default mode
+
+    var title: String { id == Setup.defaultID ? L("Звичайний", "Default") : name }
+}
+
+struct Setup: Codable, Equatable {
+    static let defaultID = "default"
+    static let resolveID = "com.blackmagic-design.DaVinciResolve"
+
+    var profiles: [Profile]
+    var pinned: String?
+
+    /// What a new user gets: one mode, and nothing that depends on other apps.
+    static func factory() -> Setup {
+        func a(_ id: String) -> Assignment { Assignment(id: id) }
+        let slots: [Slot: Assignment] = [
+            .edgeLeft: a("brightness"), .edgeRight: a("volume"),
+            .tapTL: a("pause"), .tapTR: a("mute"),
+            .holdTL: .fan(["pause", "next", "previous", "mute"].map(a), L("Музика", "Music")),
+            .holdTR: .fan(["shot.area", "shot.screen", "shot.panel", "lock"].map(a), L("Екран", "Screen")),
+            .holdBL: .fan(["mission", "windows", "desktop"].map(a), L("Вікна", "Windows")),
+            .holdBR: .fan([Assignment(id: "app", path: "/System/Library/CoreServices/Finder.app"),
+                           Assignment(id: "app", path: "/Applications/Safari.app"),
+                           Assignment(id: "app", path: "/System/Applications/Notes.app"),
+                           Assignment(id: "app", path: "/System/Applications/System Settings.app")], L("Програми", "Apps"))]
+        return Setup(profiles: [Profile(id: defaultID, name: "Default", slots: raw(slots))])
+    }
+
+    private static func raw(_ slots: [Slot: Assignment]) -> [String: Assignment] {
+        Dictionary(uniqueKeysWithValues: slots.map { ($0.key.rawValue, $0.value) })
+    }
+
+    static func factoryFan(_ slot: Slot) -> Assignment? { factory().profiles[0].slots[slot.rawValue] }
+
+    /// The mode created when the user adds an app. It starts empty and follows the default mode,
+    /// except for apps we know the shortcuts of.
+    static func newProfile(id: String, name: String) -> Profile {
+        id == resolveID ? resolveProfile(id: id) : Profile(id: id, name: name, slots: [:])
+    }
+
+    /// DaVinci Resolve with its default keyboard layout.
+    static func resolveProfile(id: String) -> Profile {
+        let cmd = Shortcut.command, shift = Shortcut.shift
+        return Profile(id: id, name: "DaVinci Resolve", slots: raw([
+            .edgeLeft: .step(.zoom), .edgeTop: .step(.frames), .edgeBottom: .step(.cuts),
+            .tapTR: .key(11, cmd, L("Розрізати", "Split")), .tapBL: .key(6, cmd, L("Скасувати", "Undo")),
+            .tapBR: .key(49, 0, L("Пуск / стоп", "Play / stop")),
+            .holdTR: .fan([.key(46, 0, L("Маркер", "Marker")), .key(34, 0, L("Мітка In", "Mark In")),
+                           .key(31, 0, L("Мітка Out", "Mark Out")), .key(51, shift, L("Видалити зі зсувом", "Ripple delete")),
+                           .key(6, shift, L("Увесь таймлайн", "Fit timeline"))], L("Мітки", "Marks")),
+            .holdBL: .fan([.key(6, cmd, L("Скасувати", "Undo")), .key(6, cmd | shift, L("Повернути", "Redo")),
+                           .key(11, 0, L("Лезо", "Blade")), .key(0, 0, L("Вибір", "Select")),
+                           .key(45, 0, L("Прилипання", "Snapping"))], L("Монтаж", "Edit")),
+            .holdBR: .fan([.key(49, 0, L("Пуск / стоп", "Play / stop")), .key(38, 0, L("Назад (J)", "Back (J)")),
+                           .key(40, 0, L("Стоп (K)", "Stop (K)")), .key(37, 0, L("Вперед (L)", "Forward (L)")),
+                           .key(3, cmd, L("Кінозал", "Full screen"))], L("Перегляд", "Playback"))]))
+    }
+
+    func profile(_ id: String) -> Profile? { profiles.first { $0.id == id } }
+
+    func resolve(_ slot: Slot, in id: String) -> Assignment {
+        profile(id)?.slots[slot.rawValue] ?? profile(Self.defaultID)?.slots[slot.rawValue] ?? .none
+    }
+
+    func isOwn(_ slot: Slot, in id: String) -> Bool { profile(id)?.slots[slot.rawValue] != nil }
+
+    /// nil removes the mode's own choice, so it follows the default mode again.
+    mutating func set(_ a: Assignment?, for slot: Slot, in id: String) {
+        guard let i = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[i].slots[slot.rawValue] = a
+    }
+
+    mutating func add(_ p: Profile) {
+        if profile(p.id) == nil { profiles.append(p) }
+    }
+
+    mutating func remove(_ id: String) {
+        guard id != Self.defaultID else { return }
+        profiles.removeAll { $0.id == id }
+        if pinned == id { pinned = nil }
+    }
+
+    func profileID(for bundleID: String?) -> String {
+        if let p = pinned, profile(p) != nil { return p }
+        if let b = bundleID, profile(b) != nil { return b }
+        return Self.defaultID
+    }
+}

@@ -1,0 +1,158 @@
+import Foundation
+
+var failures = 0
+func check(_ name: String, _ ok: Bool) {
+    if !ok { failures += 1; print("✖ \(name)") }
+}
+func t(_ x: Float, _ y: Float, id: Int32 = 1) -> Touch { Touch(id: id, state: 4, x: x, y: y) }
+
+func run(_ frames: [([Touch], Double)], context: Context = Context(),
+         configure: (GestureRecognizer) -> Void = { _ in }) -> [GestureEvent] {
+    let r = GestureRecognizer()
+    r.speed = 1
+    configure(r)
+    return frames.flatMap { r.handle($0.0, time: $0.1, context: context) }
+}
+
+let swipe: [([Touch], Double)] = [([t(0.05, 0.4)], 0), ([t(0.05, 0.46)], 0.02), ([t(0.05, 0.56)], 0.04), ([], 0.06)]
+let s = run(swipe)
+check("left swipe starts", s.first == .began(.left))
+check("left swipe slides up", s.contains { if case .slide(.left, let d) = $0 { return d > 0.09 }; return false })
+check("left swipe ends", s.last == .ended)
+
+check("right swipe", run([([t(0.97, 0.6)], 0), ([t(0.97, 0.5)], 0.02), ([], 0.04)]).first == .began(.right))
+check("middle of the pad is ignored", run([([t(0.5, 0.3)], 0), ([t(0.5, 0.7)], 0.02), ([], 0.04)]).isEmpty)
+check("horizontal move from the edge is ignored",
+      run([([t(0.05, 0.5)], 0), ([t(0.2, 0.5)], 0.02), ([t(0.2, 0.8)], 0.04), ([], 0.06)]).isEmpty)
+
+for (name, x, y, c) in [("top left", Float(0.05), Float(0.95), Corner.topLeft), ("top right", 0.95, 0.95, .topRight),
+                        ("bottom left", 0.05, 0.05, .bottomLeft), ("bottom right", 0.95, 0.05, .bottomRight)] {
+    check("\(name) tap", run([([t(x, y)], 0), ([], 0.1)]) == [.tap(c)])
+}
+check("long touch is not a tap", run([([t(0.05, 0.95)], 0), ([t(0.05, 0.95)], 0.4), ([], 0.5)]).isEmpty)
+check("moved touch is not a tap", run([([t(0.05, 0.95)], 0), ([t(0.11, 0.95)], 0.05), ([], 0.1)]).isEmpty)
+check("tap right after typing is ignored",
+      run([([t(0.05, 0.05)], 0), ([], 0.1)], context: Context(secondsSinceTyping: 0.2)).isEmpty)
+check("physical click is not a tap",
+      run([([t(0.05, 0.05)], 0), ([], 0.1)], context: Context(buttonDown: true)).isEmpty)
+check("unused corner does nothing",
+      run([([t(0.05, 0.95)], 0), ([], 0.1)], configure: { $0.activeCorners = [] }).isEmpty)
+check("two fingers block a tap",
+      run([([t(0.05, 0.95)], 0), ([t(0.05, 0.95), t(0.5, 0.5, id: 2)], 0.02), ([t(0.05, 0.95)], 0.04), ([], 0.06)]).isEmpty)
+check("disabled does nothing", run(swipe, configure: { $0.enabled = false }).isEmpty)
+
+let r = GestureRecognizer()
+var clock = 100.0
+r.now = { clock }
+_ = r.handle([t(0.05, 0.95)], time: 0)
+check("a resting finger does not swallow clicks", !r.shouldSwallowClick)
+_ = r.handle([], time: 0.1)
+check("tap swallows the next click", r.shouldSwallowClick)
+clock += 1
+check("and only for a moment", !r.shouldSwallowClick)
+
+let all: (GestureRecognizer) -> Void = { $0.activeEdges = Set(Side.allCases) }
+let topSwipe: [([Touch], Double)] = [([t(0.4, 0.95)], 0), ([t(0.47, 0.95)], 0.02), ([t(0.6, 0.95)], 0.04), ([], 0.06)]
+check("top edge swipes sideways", run(topSwipe, configure: all).first == .began(.top))
+check("unused top edge stays free for pointing", run(topSwipe).isEmpty)
+check("from a corner the direction picks the edge: across",
+      run([([t(0.05, 0.95)], 0), ([t(0.12, 0.95)], 0.02), ([], 0.04)], configure: all).first == .began(.top))
+check("from a corner the direction picks the edge: down",
+      run([([t(0.05, 0.95)], 0), ([t(0.05, 0.85)], 0.02), ([], 0.04)], configure: all).first == .began(.left))
+check("diagonal is ordinary pointing",
+      run([([t(0.05, 0.95)], 0), ([t(0.11, 0.88)], 0.02), ([t(0.11, 0.6)], 0.04), ([], 0.06)], configure: all).isEmpty)
+
+let held: [([Touch], Double)] = [([t(0.05, 0.05)], 0), ([t(0.05, 0.05)], 0.6), ([t(0.05, 0.05)], 0.8), ([], 1.0)]
+check("hold fires once", run(held, configure: { $0.holdCorners = [.bottomLeft] }) == [.hold(.bottomLeft)])
+check("hold without an action does nothing", run(held).isEmpty)
+check("a hold-only corner has no tap",
+      run([([t(0.05, 0.05)], 0), ([], 0.1)], configure: { $0.activeCorners = []; $0.holdCorners = [.bottomLeft] }).isEmpty)
+
+let fan: (GestureRecognizer) -> Void = { $0.fans = [.topLeft: 4] }
+let opened: [([Touch], Double)] = [([t(0.05, 0.95)], 0), ([t(0.05, 0.95)], 0.6)]
+check("holding a fan corner opens it", run(opened, configure: fan) == [.fanOpen(.topLeft)])
+check("moving across picks the first", run(opened + [([t(0.25, 0.94)], 0.7), ([], 0.8)], configure: fan).last == .fanClose(0))
+check("moving down picks the last", run(opened + [([t(0.06, 0.75)], 0.7), ([], 0.8)], configure: fan).last == .fanClose(3))
+check("going back cancels", run(opened + [([t(0.25, 0.94)], 0.7), ([t(0.05, 0.95)], 0.8), ([], 0.9)],
+                                configure: fan).last == .fanClose(nil))
+check("a second finger cancels", run(opened + [([t(0.25, 0.94)], 0.7), ([t(0.25, 0.94), t(0.5, 0.5, id: 2)], 0.8), ([], 0.9)],
+                                     configure: fan).last == .fanClose(nil))
+check("a fan corner keeps its tap", run([([t(0.05, 0.95)], 0), ([], 0.1)], configure: fan) == [.tap(.topLeft)])
+for (c, x, y, ax, ay) in [(Corner.topRight, Float(0.95), Float(0.95), Float(0.75), Float(0.95)),
+                          (.bottomLeft, 0.05, 0.05, 0.25, 0.05), (.bottomRight, 0.95, 0.05, 0.75, 0.05)] {
+    check("fan mirrors for \(c.rawValue)", run([([t(x, y)], 0), ([t(x, y)], 0.6), ([t(ax, ay)], 0.7), ([], 0.8)],
+                                               configure: { $0.fans = [c: 4] }).last == .fanClose(0))
+}
+let pressed = GestureRecognizer()
+pressed.fans = [.bottomRight: 3]
+_ = pressed.handle([t(0.95, 0.05)], time: 0)
+_ = pressed.handle([t(0.95, 0.05)], time: 0.05, context: Context(buttonDown: true))
+check("pressing a fan corner opens it", pressed.press() == [.fanOpen(.bottomRight)])
+check("pressing again stays ours", pressed.press() == [])
+check("release without moving cancels", pressed.handle([], time: 0.4) == [.fanClose(nil)])
+_ = pressed.handle([t(0.5, 0.5, id: 3)], time: 1)
+check("a press elsewhere is a normal click", pressed.press() == nil)
+_ = pressed.handle([], time: 1.1)
+_ = pressed.handle([t(0.05, 0.05, id: 4)], time: 2)
+check("a press in a corner without a fan is a normal click", pressed.press() == nil)
+_ = pressed.handle([], time: 2.1)
+_ = pressed.handle([t(0.95, 0.05, id: 5)], time: 3)
+_ = pressed.press()
+pressed.dismissFan()
+check("a plain click drops the fan", !pressed.isFanOpen && pressed.handle([], time: 3.1).isEmpty)
+for slot in [Slot.holdTL, .holdTR, .holdBL, .holdBR] {
+    for (mode, setup) in [("default", Setup.factory().profiles[0]), ("resolve", Setup.resolveProfile(id: "x"))] {
+        if let a = setup.slots[slot.rawValue] {
+            check("\(mode) \(slot.rawValue) is a fan that fits", a.id == "fan" && (2...Assignment.maxFan).contains(a.items!.count))
+        } else {
+            check("\(mode) \(slot.rawValue) has a fan", mode == "resolve" && slot == .holdTL)
+        }
+    }
+}
+
+var stepper = Stepper()
+check("short travel presses nothing", stepper.add(0.05) == 0)
+check("travel adds up", stepper.add(0.02) == 1)
+check("back travel goes negative", stepper.add(-0.14) == -2)
+
+var flick = Flick()
+check("a flick waits for travel", flick.add(0.03) == 0)
+check("a flick fires its direction", flick.add(-0.1) == -1)
+check("a flick fires once", flick.add(-0.5) == 0)
+let pair = Assignment.pair(Assignment(id: "app", path: "/Applications/Safari.app"), Assignment(id: "pause"))
+check("a pair names both actions", pair.title.hasPrefix("Safari / "))
+check("a pair survives saving", try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(pair)) == pair)
+
+var setup = Setup.factory()
+check("factory corner", setup.resolve(.tapTL, in: Setup.defaultID).id == "pause")
+check("a new user gets one mode", setup.profiles.count == 1 && setup.pinned == nil)
+check("nothing in it needs our other apps", !setup.profiles[0].slots.values.contains { a in
+    ([a] + (a.items ?? [])).contains { x in ["shepit", "kadr", "bufer"].contains { x.id.hasPrefix($0) } } })
+check("an added app starts empty", Setup.newProfile(id: "a.b", name: "X").slots.isEmpty)
+check("every action has a name and a symbol", Assignment.tapGroups.flatMap(\.ids).allSatisfy {
+    Assignment(id: $0).symbol != "minus" && Assignment(id: $0).title != Assignment.none.title })
+setup.add(Profile(id: "a.b.editor", name: "Editor", slots: [:]))
+check("a new mode inherits", setup.resolve(.edgeRight, in: "a.b.editor").id == "volume")
+setup.set(.step(.frames), for: .edgeRight, in: "a.b.editor")
+check("a mode overrides", setup.resolve(.edgeRight, in: "a.b.editor").id == "step")
+check("and leaves the default alone", setup.resolve(.edgeRight, in: Setup.defaultID).id == "volume")
+setup.set(nil, for: .edgeRight, in: "a.b.editor")
+check("inherit again", setup.resolve(.edgeRight, in: "a.b.editor").id == "volume")
+check("app picks its mode", setup.profileID(for: "a.b.editor") == "a.b.editor")
+check("other apps get the default", setup.profileID(for: "a.b.other") == Setup.defaultID)
+setup.pinned = "a.b.editor"
+check("a pinned mode wins", setup.profileID(for: "a.b.other") == "a.b.editor")
+setup.remove("a.b.editor")
+check("removing a mode unpins it", setup.pinned == nil && setup.profileID(for: "a.b.editor") == Setup.defaultID)
+let copy = try! JSONDecoder().decode(Setup.self, from: JSONEncoder().encode(Setup.factory()))
+check("setup survives saving", copy == Setup.factory())
+check("shortcut label", Shortcut(code: 6, flags: Shortcut.command | Shortcut.shift).label == "⇧⌘Z")
+
+var sm = Smoother(value: 0.5)
+sm.add(0.9)
+check("target is clamped", sm.target == 1)
+for _ in 0..<200 { _ = sm.step(dt: 0.008) }
+check("smoother settles", sm.settled)
+
+print(failures == 0 ? "Усі перевірки пройдено." : "Не пройдено: \(failures)")
+exit(failures == 0 ? 0 : 1)
