@@ -179,6 +179,11 @@ final class PadView: NSView {
         } else {
             drawText(a.title, font, ink(slot, 1), at: CGPoint(x: x, y: y), align: align, maxWidth: 190)
         }
+        let mid = setup.resolve(.mid(side), in: mode)
+        if mid.id != "none" {
+            drawText(L("тап: ", "tap: ") + mid.title, appFont(12, .medium), ink(.mid(side), 0.7),
+                     at: CGPoint(x: x, y: y + (side == .bottom ? 34 : -34)), align: align, maxWidth: 190)
+        }
     }
 
     private func drawCornerLabel(_ c: Corner, _ setup: Setup) {
