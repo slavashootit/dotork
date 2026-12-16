@@ -352,7 +352,6 @@ enum Mouse {
 }
 
 /// Typing through the clipboard: put the text there, press ⌘V, then give the clipboard back as it was.
-@MainActor
 enum Typing {
     private static func saved() -> [NSPasteboardItem] {
         (NSPasteboard.general.pasteboardItems ?? []).map { old in
