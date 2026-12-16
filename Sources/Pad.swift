@@ -183,22 +183,22 @@ final class PadView: NSView {
 
     private func drawCornerLabel(_ c: Corner, _ setup: Setup) {
         let left = c == .topLeft || c == .bottomLeft, top = c == .topLeft || c == .topRight
-        let tap = setup.resolve(.tap(c), in: mode), hold = setup.resolve(.hold(c), in: mode)
         let x: CGFloat = left ? 26 : bounds.width - 26
         let align: NSTextAlignment = left ? .left : .right
-        let y: CGFloat = top ? bounds.height - 34 : 54
-        if tap.id == "none" && hold.id == "none" {
-            drawText(L("Вільний кут", "Free corner"), appFont(13, .medium), NSColor(white: 1, alpha: 0.5),
-                     at: CGPoint(x: x, y: y - (top ? 0 : 14)), align: align)
-            return
+        let tap = setup.resolve(.tap(c), in: mode)
+        var lines: [(text: String, font: NSFont, color: NSColor)] = []
+        if tap.id != "none" { lines.append((tap.title, appFont(15, .semibold), ink(.tap(c), 1))) }
+        for (slot, word) in [(Slot.double(c), L("двічі: ", "double: ")), (.hold(c), L("утримати: ", "hold: "))] {
+            let a = setup.resolve(slot, in: mode)
+            if a.id != "none" { lines.append((word + a.title, appFont(12, .medium), ink(slot, 0.7))) }
         }
-        if tap.id != "none" {
-            drawText(tap.title, appFont(15, .semibold), ink(.tap(c), 1), at: CGPoint(x: x, y: y), align: align, maxWidth: 170)
+        if lines.isEmpty {
+            lines = [(L("Вільний кут", "Free corner"), appFont(13, .medium), NSColor(white: 1, alpha: 0.5))]
         }
-        if hold.id != "none" {
-            let line = L("утримати: ", "hold: ") + hold.title
-            drawText(line, appFont(12, .medium), ink(.hold(c), 0.7),
-                     at: CGPoint(x: x, y: tap.id == "none" ? y - (top ? 0 : 22) : y - 22), align: align, maxWidth: 170)
+        // Lines keep their distance from the edge of the trackpad, however many there are.
+        let first: CGFloat = top ? bounds.height - 34 : 32 + CGFloat(lines.count - 1) * 22
+        for (i, line) in lines.enumerated() {
+            drawText(line.text, line.font, line.color, at: CGPoint(x: x, y: first - CGFloat(i) * 22), align: align, maxWidth: 170)
         }
     }
 }

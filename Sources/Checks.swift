@@ -73,6 +73,12 @@ func snapshot(to dir: String) {
     settings.pad.fingers = [Touch(id: 1, state: 4, x: 0.97, y: 0.6)]
     shoot(.edge(.right), "window-edge")
     settings.pad.fingers = []
+    Store.shared.edit { s in   // double taps, with and without the other gestures of the corner
+        s.set(Assignment(id: "spotlight"), for: .doubleTL, in: Setup.defaultID)
+        s.set(Assignment(id: "theme"), for: .doubleBR, in: Setup.defaultID)
+        s.set(Assignment.none, for: .holdBL, in: Setup.defaultID)
+        s.set(Assignment(id: "url", text: "https://example.com"), for: .doubleBL, in: Setup.defaultID)
+    }
     shoot(.edge(.top), "window-pair")
     Store.shared.edit { $0.add(Setup.resolveProfile(id: Setup.resolveID)) }
     settings.select(Setup.resolveID)

@@ -15,6 +15,7 @@ enum Config {
     static let tapMaxTime: Double = 0.25
     static let tapMaxMove: Float = 0.03
     static let doubleTapWindow: Double = 0.3  // a second tap in the same corner this soon is a double tap
+    static let doubleTapGrace: Double = 0.06  // extra wait before the single action, so a tap on the limit cannot run both
     static let typingGuard: Double = 0.6      // ignore the trackpad right after typing
     static let clickSuppress: Double = 0.4    // swallow the tap-to-click that follows a corner tap
     static let smoothing: Double = 0.05
