@@ -191,6 +191,14 @@ check("an empty chain still has a name", !Assignment.chain([]).title.isEmpty)
 check("a named chain keeps its name", Assignment.chain([Assignment(id: "pause")], "Ранок").title == "Ранок")
 check("an actions-folder item is named by its file", Assignment(id: "action", path: "/x/Нотатка дня.sh").title == "Нотатка дня")
 
+check("a chain with a capture is a capture", Assignment.chain([Assignment(id: "pause"), Assignment(id: "shot.area")]).isCapture)
+check("a chain without one is not", !chain.isCapture)
+var shared = Setup.factory()
+let quiet = shared.programs
+shared.set(.chain([Assignment(id: "script", text: "ls"), Assignment(id: "action", path: "/x/a.sh")]), for: .midLeft, in: Setup.defaultID)
+check("programs inside a chain are counted", shared.programs == quiet + 2)
+check("settings without the default mode are refused", !Setup(profiles: []).isUsable && shared.isUsable)
+
 // Your own actions (1.1)
 for a in [Assignment(id: "shortcut", text: "Daily note"), Assignment(id: "url", name: "Docs", text: "https://example.com/a"),
           Assignment(id: "script", text: "open -a Music"), Assignment(id: "file", path: "/Users/x/Notes.txt")] {

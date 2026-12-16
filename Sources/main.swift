@@ -337,8 +337,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if action.needsAccessibility && !AXIsProcessTrusted() { return }
             let isKey = action.id == "key"
+            showFailure = { [weak self] in self?.light.showTap(side, label: Self.failed) }
             gesture = Slot.edge(side).rawValue + (steps > 0 ? ".forward" : ".back")
-            for _ in 0..<(isKey ? min(abs(steps), 4) : 1) { execute(action) }
+            for _ in 0..<(isKey ? min(abs(steps), 4) : 1) {
+                if execute(action) == Self.failed { showFailure(); return }
+            }
             if action.isCapture { return }          // keep our light out of the picture
             light.showStep(position: recognizer.position, side: side, forward: steps > 0, of: action)
         default:
@@ -359,12 +362,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hapticMark = mark
     }
 
+    private static let failed = L("Не вдалося", "Failed")
+
     private func run(_ action: Assignment, from corner: Corner?, edge: Side? = nil) {
         func show(_ label: String) {
             if let c = corner { light.flash(c, action, label: label) }
-            else if let s = edge { light.showStep(position: 0.5, side: s, forward: true, of: action) }
+            else if let s = edge, !label.isEmpty { light.showTap(s, label: label) }
         }
-        showFailure = { show(L("Не вдалося", "Failed")) }
+        showFailure = { show(Self.failed) }
         guard action.id != "none" else { return }
         if Store.shared.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         if Store.shared.rehearsal {     // trying gestures out: show what would happen, do nothing
@@ -428,18 +433,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "display.sleep": Launch.displaySleep()
         case "screensaver": Launch.screensaver()
         case "shortcut":
-            if !Launch.shortcut(action.text ?? "", failed: showFailure) { return L("Не вдалося", "Failed") }
+            if !Launch.shortcut(action.text ?? "", failed: showFailure) { return Self.failed }
         case "url":
-            if !Launch.open(action.text ?? "") { return L("Не вдалося", "Failed") }
+            if !Launch.open(action.text ?? "") { return Self.failed }
         case "script":
-            if !Launch.script(action.text ?? "", environment: scriptEnvironment, failed: showFailure) { return L("Не вдалося", "Failed") }
+            if !Launch.script(action.text ?? "", environment: scriptEnvironment, failed: showFailure) { return Self.failed }
         case "action":
-            if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment, failed: showFailure) { return L("Не вдалося", "Failed") }
+            if !ActionsFolder.run(action.path ?? "", environment: scriptEnvironment, failed: showFailure) { return Self.failed }
         case "chain":
-            // One after another, a moment apart, so each app has time to react.
-            for (i, step) in (action.items ?? []).enumerated() where step.id != "none" {
-                if i == 0 { execute(step) }
-                else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * Double(i)) { [weak self] in self?.execute(step) } }
+            // One after another, a moment apart, so each app has time to react. A capture fires late
+            // (it waits for the light to fade), so the step after it waits longer.
+            var delay = 0.0
+            let showFailure = self.showFailure
+            for step in action.items ?? [] where step.id != "none" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    if self?.execute(step) == Self.failed { showFailure() }
+                }
+                delay += step.isCapture ? fade + 0.3 : 0.3
             }
         case "app", "file": NSWorkspace.shared.open(URL(fileURLWithPath: action.path ?? ""))
         case "key": if let k = action.keys.first { Keys.press(k) }

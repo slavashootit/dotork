@@ -160,7 +160,13 @@ struct Assignment: Codable, Equatable {
     }
 
     var isCapture: Bool {
-        id.hasPrefix("shot.") || ["kadr", "kadr.window", "kadr.screen", "kadr.video"].contains(id)
+        if id == "chain" { return items?.contains { $0.isCapture } == true }
+        return id.hasPrefix("shot.") || ["kadr", "kadr.window", "kadr.screen", "kadr.video"].contains(id)
+    }
+
+    /// How many terminal commands, scripts and files are inside: what to warn about before taking over someone's settings.
+    var programs: Int {
+        (["script", "action", "file", "app", "shortcut"].contains(id) ? 1 : 0) + (items ?? []).reduce(0) { $0 + $1.programs }
     }
 
     var needsAccessibility: Bool {
@@ -272,6 +278,11 @@ struct Setup: Codable, Equatable {
     func resolve(_ slot: Slot, in id: String) -> Assignment {
         profile(id)?.slots[slot.rawValue] ?? profile(Self.defaultID)?.slots[slot.rawValue] ?? .none
     }
+
+    /// Settings from a file: the default mode must be there, or nothing could be edited.
+    var isUsable: Bool { profile(Self.defaultID) != nil }
+
+    var programs: Int { profiles.reduce(0) { $0 + $1.slots.values.reduce(0) { $0 + $1.programs } } }
 
     func isOwn(_ slot: Slot, in id: String) -> Bool { profile(id)?.slots[slot.rawValue] != nil }
 

@@ -42,8 +42,8 @@ class FlatButton: NSButton {
 
 /// Text with an optional symbol or app icon.
 final class Pill: FlatButton {
-    var icon: NSImage?
-    var symbol: String?
+    var icon: NSImage? { didSet { invalidateIntrinsicContentSize() } }
+    var symbol: String? { didSet { invalidateIntrinsicContentSize() } }
     var selected = false { didSet { needsDisplay = true; setAccessibilityValue(selected) } }
     var prominent = false
     private let label = appFont(13, .medium)

@@ -621,14 +621,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             }
             add(pinned, 16)
         }
-        let exportPill = Pill(L("Зберегти у файл…", "Save to a file…")) { [weak self] in self?.popover.close(); self?.exportSetup() }
-        let importPill = Pill(L("Відкрити файл…", "Open a file…")) { [weak self] in self?.popover.close(); self?.importSetup() }
+        let exportPill = Pill(L("Зберегти…", "Save…")) { [weak self] in self?.popover.close(); self?.exportSetup() }
+        let importPill = Pill(L("Відкрити…", "Open…")) { [weak self] in self?.popover.close(); self?.importSetup() }
         exportPill.symbol = "square.and.arrow.up"
         importPill.symbol = "square.and.arrow.down"
         let files = NSStackView(views: [exportPill, importPill, NSView()])
         files.spacing = 8
         files.translatesAutoresizingMaskIntoConstraints = false
-        add(makeLabel(L("Усі жести й режими", "All gestures and modes"), 13, .medium, 0.9), 6)
+        add(makeLabel(L("Усі жести й режими у файлі", "All gestures and modes as a file"), 13, .medium, 0.9), 6)
         add(files, 16)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let check = Pill(L("Оновлення", "Updates")) { [weak self] in self?.popover.close(); self?.checkUpdates?() }
@@ -661,7 +661,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         open.prompt = L("Відкрити", "Open")
         open.beginSheetModal(for: window) { [weak self] r in
             guard let self = self, r == .OK, let url = open.url else { return }
-            guard let data = try? Data(contentsOf: url), let setup = try? JSONDecoder().decode(Setup.self, from: data) else {
+            guard let data = try? Data(contentsOf: url), let setup = try? JSONDecoder().decode(Setup.self, from: data),
+                  setup.isUsable else {
                 let bad = NSAlert()
                 bad.messageText = L("Це не файл налаштувань Dotork", "This is not a Dotork settings file")
                 bad.runModal()
@@ -671,11 +672,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             ask.messageText = L("Замінити всі жести й режими?", "Replace all gestures and modes?")
             var info = L("Те, що налаштовано зараз, зникне. Спершу можна зберегти його у файл.",
                          "What is set up now will be gone. You can save it to a file first.")
-            let commands = (String(data: (try? JSONEncoder().encode(setup)) ?? Data(), encoding: .utf8) ?? "")
-                .components(separatedBy: "\"id\":\"script\"").count - 1
-            if commands > 0 {
-                info += "\n\n" + L("У файлі є команди терміналу (\(commands)). Вони виконаються від твого імені. Відкривай лише файл від того, кому довіряєш.",
-                                    "The file has terminal commands (\(commands)). They run as you. Only open a file from someone you trust.")
+            if setup.programs > 0 {
+                info += "\n\n" + L("Жести з цього файлу запускатимуть програми, файли чи команди: \(setup.programs). Відкривай лише файл від того, кому довіряєш.",
+                                    "Gestures from this file will run apps, files or commands: \(setup.programs). Only open a file from someone you trust.")
             }
             ask.informativeText = info
             ask.addButton(withTitle: L("Замінити", "Replace"))

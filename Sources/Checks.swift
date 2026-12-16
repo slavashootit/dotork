@@ -40,6 +40,7 @@ func snapshot(to dir: String) {
         back.addSubview(edge(.left, .level(0.38), Assignment(id: "brightness"), NSRect(x: 0, y: 0, width: 290, height: 760)))
         back.addSubview(edge(.right, .level(0.7), Assignment(id: "volume"), NSRect(x: 910, y: 0, width: 290, height: 760)))
         back.addSubview(edge(.bottom, .step(position: 0.5, forward: true), .step(.frames), NSRect(x: 0, y: 0, width: 1200, height: 190)))
+        back.addSubview(edge(.top, .tap, Assignment(id: "pause"), NSRect(x: 0, y: 570, width: 1200, height: 190)))
         let flash = CornerView(frame: NSRect(x: 0, y: 460, width: 420, height: 300))
         flash.action = Assignment(id: "pause"); flash.label = flash.action.title; flash.progress = 0.4
         back.addSubview(flash)
@@ -78,6 +79,9 @@ func snapshot(to dir: String) {
         s.set(Assignment(id: "theme"), for: .doubleBR, in: Setup.defaultID)
         s.set(Assignment.none, for: .holdBL, in: Setup.defaultID)
         s.set(Assignment(id: "url", text: "https://example.com"), for: .doubleBL, in: Setup.defaultID)
+        for side in Side.allCases {
+            s.set(.chain([Assignment(id: "pause"), Assignment(id: "lock")]), for: .mid(side), in: Setup.defaultID)
+        }
     }
     shoot(.edge(.top), "window-pair")
     Store.shared.edit { $0.add(Setup.resolveProfile(id: Setup.resolveID)) }
@@ -154,6 +158,7 @@ func selftest() -> Int32 {
         }
     }
 
+    expect(!ActionsFolder.run("/usr/bin/true", environment: [:]), "дія поза текою дій не запускається")
     settings.setRehearsal(true)
     expect(Store.shared.rehearsal, "перевірка вмикається")
     settings.setRehearsal(false)

@@ -306,7 +306,7 @@ enum ActionsFolder {
 
             Скрипт отримує змінні: DOTORK_MODE (режим), DOTORK_APP (програма попереду), DOTORK_GESTURE (який жест).
             """, """
-            Every file in this folder appears in the Dotork action menu, under "Your actions folder".
+            Every file in this folder appears in the Dotork action menu, under "My actions folder".
 
             • A script (.sh, .zsh, .py with a #! line and execute permission) runs in the background.
             • .scpt or .applescript runs as AppleScript.
@@ -327,6 +327,9 @@ enum ActionsFolder {
     static func run(_ path: String, environment: [String: String], failed: (() -> Void)? = nil) -> Bool {
         let fm = FileManager.default
         var folder: ObjCBool = false
+        // Only what lies in the folder itself: settings from someone else's file must not point anywhere else.
+        guard URL(fileURLWithPath: path).standardizedFileURL.deletingLastPathComponent().path == url.standardizedFileURL.path
+        else { return false }
         guard fm.fileExists(atPath: path, isDirectory: &folder) else { return false }
         if folder.boolValue || path.hasSuffix(".app") { return NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
         let ext = (path as NSString).pathExtension.lowercased()

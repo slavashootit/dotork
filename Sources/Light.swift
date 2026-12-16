@@ -6,6 +6,7 @@ enum Glow {
     case level(CGFloat)                         // brightness, volume: a bar that fills the edge
     case step(position: CGFloat, forward: Bool) // key presses: a short light that follows the finger
     case mode                                   // the name of the mode just switched to
+    case tap                                    // a tap in the middle of the edge: only words
 }
 
 final class EdgeView: NSView {
@@ -45,7 +46,7 @@ final class EdgeView: NSView {
             from = centre - 70; to = centre + 70
             textAt = centre
             big = vertical ? (forward ? "↑" : "↓") : (forward ? "→" : "←")
-        case .mode:
+        case .mode, .tap:
             from = length / 2 - 110; to = length / 2 + 110
             textAt = length / 2
             big = ""
@@ -71,7 +72,7 @@ final class EdgeView: NSView {
         case .bottom: anchor = CGPoint(x: textAt, y: 70)
         }
         if big.isEmpty {
-            drawText(label, appFont(24, .semibold, rounded: true), .white, at: CGPoint(x: anchor.x, y: h - 54), align: align, shadow: true)
+            drawText(label, appFont(24, .semibold, rounded: true), .white, at: CGPoint(x: anchor.x, y: side == .top ? h - 54 : anchor.y), align: align, shadow: true)
             return
         }
         drawText(big, appFont(60, .semibold, rounded: true), .white, at: CGPoint(x: anchor.x, y: anchor.y + 14),
@@ -241,6 +242,11 @@ final class Light {
     func showStep(position: Float, side: Side, forward: Bool, of action: Assignment) {
         show(side, on: pointerScreen, .step(position: CGFloat(position), forward: forward),
              Palette.mint, action.symbol, action.title, for: 0.8)
+    }
+
+    /// A tap in the middle of an edge answers like a corner: amber light and words.
+    func showTap(_ side: Side, label: String) {
+        show(side, on: pointerScreen, .tap, Palette.amber, "", label, for: 0.85)
     }
 
     func showMode(_ name: String) { show(.top, on: pointerScreen, .mode, .white, "", name, for: 1.1) }
