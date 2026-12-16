@@ -4,13 +4,15 @@
 import Foundation
 
 enum Config {
-    static let edgeWidth: Float = 0.12     // left and right strips
-    static let edgeHeight: Float = 0.14    // top and bottom strips
+    /// How big the zones are, from the slider in the settings: 1 is the usual size.
+    static var zoneScale: Float = 1 { didSet { zoneScale = min(max(zoneScale, 0.7), 1.5) } }
+    static var edgeWidth: Float { 0.12 * zoneScale }     // left and right strips
+    static var edgeHeight: Float { 0.14 * zoneScale }    // top and bottom strips
     static let holdTime: Double = 0.55
     static let stepDistance: Float = 0.06  // travel per key press in step mode
     static let fanDeadZone: Float = 0.06   // closer to the starting point than this: nothing chosen
     static let padAspect: Float = 1.5      // width / height of the trackpad
-    static let cornerSize: Float = 0.15
+    static var cornerSize: Float { 0.15 * zoneScale }
     static let activationDistance: Float = 0.04
     static let tapMaxTime: Double = 0.25
     static let tapMaxMove: Float = 0.03

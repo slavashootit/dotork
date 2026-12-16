@@ -357,13 +357,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func tapMenu(_ slot: Slot, _ row: ActionRow?) -> NSMenu {
         let now = current(slot)
         let menu = actionMenu(current: now, row: row) { [weak self] in self?.set($0, slot) }
-        if now.id == "chain" { addChainSteps(menu, slot) }
+        if now.id == "chain" || now.id == "toggle" { addChainSteps(menu, slot) }
         addReset(menu, slot)
         menu.addItem(.separator())
+        if now.id != "toggle" {
+            menu.addItem(ClosureItem(L("Перемикач: раз одне, раз інше…", "Toggle: one, then the other…"),
+                                     icon: NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)) { [weak self] in
+                let start = now.id == "chain" ? Array((now.items ?? []).prefix(2)) : (now.id == "none" ? [] : [now])
+                self?.set(.toggle(start), slot)
+                self?.notice(L("Дві дії додаються в меню цього рядка: перша на один тап, друга на наступний.",
+                               "Add the two actions from this row's menu: the first on one tap, the second on the next."))
+            })
+        }
         if now.id != "chain" {
             menu.addItem(ClosureItem(L("Ланцюжок дій…", "Chain of actions…"),
                                      icon: NSImage(systemSymbolName: "list.number", accessibilityDescription: nil)) { [weak self] in
-                self?.set(.chain(now.id == "none" ? [] : [now]), slot)
+                self?.set(.chain(now.id == "toggle" ? now.items ?? [] : (now.id == "none" ? [] : [now])), slot)
                 self?.notice(L("Кроки додаються в меню цього рядка, до \(Assignment.maxChain).",
                                "Add steps from this row's menu, up to \(Assignment.maxChain)."))
             })
@@ -372,13 +381,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         return menu
     }
 
-    /// A chain is edited in its own row's menu, so the panel stays the same size.
+    /// A chain or a toggle is edited in its own row's menu, so the panel stays the same size.
     private func addChainSteps(_ menu: NSMenu, _ slot: Slot) {
-        let steps = current(slot).items ?? []
-        func setSteps(_ changed: [Assignment]) { set(.chain(changed, current(slot).name), slot) }
+        let now = current(slot), isToggle = now.id == "toggle"
+        let steps = now.items ?? []
+        let limit = isToggle ? 2 : Assignment.maxChain
+        func setSteps(_ changed: [Assignment]) { set(Assignment(id: now.id, name: now.name, items: changed), slot) }
         var at = 0
         func insert(_ item: NSMenuItem) { menu.insertItem(item, at: at); at += 1 }
-        insert(.sectionHeader(title: L("Кроки, по черзі", "Steps, in order")))
+        insert(.sectionHeader(title: isToggle ? L("Тапи по черзі", "Taps in turn") : L("Кроки, по черзі", "Steps, in order")))
         for (i, step) in steps.enumerated() {
             let item = NSMenuItem(title: "\(i + 1). \(step.title)", action: nil, keyEquivalent: "")
             item.image = NSImage(systemSymbolName: step.symbol, accessibilityDescription: nil)
@@ -403,14 +414,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             item.submenu = sub
             insert(item)
         }
-        if steps.count < Assignment.maxChain {
-            let add = NSMenuItem(title: L("Додати крок", "Add a step"), action: nil, keyEquivalent: "")
+        if steps.count < limit {
+            let add = NSMenuItem(title: isToggle ? (steps.isEmpty ? L("Перший тап", "First tap") : L("Другий тап", "Second tap"))
+                                                 : L("Додати крок", "Add a step"), action: nil, keyEquivalent: "")
             add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
             add.submenu = actionMenu(current: nil, row: nil) { setSteps(steps + [$0]) }
             insert(add)
         }
         insert(.separator())
-        insert(.sectionHeader(title: L("Замість ланцюжка", "Instead of the chain")))
+        insert(.sectionHeader(title: isToggle ? L("Замість перемикача", "Instead of the toggle") : L("Замість ланцюжка", "Instead of the chain")))
     }
 
     private func notice(_ text: String) { put(makeLabel(text, 12, .regular, 0.75), after: 12) }
@@ -494,7 +506,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         "script": (L("Виконати команду…", "Run a command…"), L("Команда терміналу", "Terminal command"),
                    L("Виконується у zsh від твого імені, без вікна. Став лише ту, якій довіряєш.",
                      "Runs in zsh as you, without a window. Only use one you trust."),
-                   "open -a Music")]
+                   "open -a Music"),
+        "text": (L("Вставити свій текст…", "Type your own text…"), L("Текст", "Text"),
+                 L("Вставляється там, де курсор. Буфер обміну потім повертається як був.",
+                   "Typed where the cursor is. The clipboard is put back afterwards."),
+                 L("Наприклад: З повагою, Слава", "For example: Best regards")),
+        "webhook": (L("Надіслати вебхук…", "Send a webhook…"), L("Вебхук", "Webhook"),
+                    L("Dotork надішле POST з назвою режиму й жесту, наприклад у Home Assistant чи n8n.",
+                      "Dotork sends a POST with the mode and gesture, for example to Home Assistant or n8n."),
+                    "https://")]
 
     /// One line of text and an optional short name for the light and the menu.
     private func askText(_ title: String, _ hint: String, _ placeholder: String, _ value: String, name: String?,
@@ -607,6 +627,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         slider.translatesAutoresizingMaskIntoConstraints = false
         slider.setAccessibilityLabel(L("Швидкість свайпів", "Swipe speed"))
         add(slider, 16)
+        add(makeLabel(L("Розмір зон", "Zone size"), 13, .medium, 0.9), 4)
+        let zones = NSSlider(value: Double(Store.shared.zoneScale), minValue: 0.7, maxValue: 1.5, target: self, action: #selector(zoneSize))
+        zones.trackFillColor = Palette.amber
+        zones.translatesAutoresizingMaskIntoConstraints = false
+        zones.setAccessibilityLabel(L("Розмір зон", "Zone size"))
+        add(zones, 16)
         if Store.shared.setup.profiles.count > 1 {
             add(makeLabel(L("Який режим діє", "Active mode"), 13, .medium, 0.9), 6)
             let pinned = NSPopUpButton()
@@ -688,6 +714,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     @objc private func speed(_ s: NSSlider) { Store.shared.speed = s.floatValue; onChange?() }
+    @objc private func zoneSize(_ s: NSSlider) {
+        Store.shared.zoneScale = s.floatValue
+        Config.zoneScale = s.floatValue
+        pad.needsDisplay = true
+        onChange?()
+    }
 
     @objc private func pin(_ b: NSPopUpButton) {
         let id = b.selectedItem?.representedObject as? String

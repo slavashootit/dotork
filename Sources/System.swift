@@ -338,3 +338,134 @@ enum ActionsFolder {
         return NSWorkspace.shared.open(URL(fileURLWithPath: path))
     }
 }
+
+/// Clicks at the pointer, for the buttons a trackpad tap cannot give.
+enum Mouse {
+    static func click(right: Bool) {
+        let at = CGEvent(source: nil)?.location ?? .zero
+        let (down, up, button): (CGEventType, CGEventType, CGMouseButton) =
+            right ? (.rightMouseDown, .rightMouseUp, .right) : (.otherMouseDown, .otherMouseUp, .center)
+        for type in [down, up] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)?.post(tap: .cghidEventTap)
+        }
+    }
+}
+
+/// Typing through the clipboard: put the text there, press ⌘V, then give the clipboard back as it was.
+@MainActor
+enum Typing {
+    private static func saved() -> [NSPasteboardItem] {
+        (NSPasteboard.general.pasteboardItems ?? []).map { old in
+            let copy = NSPasteboardItem()
+            for type in old.types { if let data = old.data(forType: type) { copy.setData(data, forType: type) } }
+            return copy
+        }
+    }
+
+    private static func restore(_ items: [NSPasteboardItem]) {
+        NSPasteboard.general.clearContents()
+        if !items.isEmpty { NSPasteboard.general.writeObjects(items) }
+    }
+
+    static func paste(_ text: String) {
+        let old = saved()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        Keys.press(9, .maskCommand)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { restore(old) }
+    }
+
+    static var today: String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    /// The selected text, read with ⌘C. Nothing selected: nil.
+    static func selection(_ done: @escaping (String?) -> Void) {
+        let old = saved(), count = NSPasteboard.general.changeCount
+        Keys.press(8, .maskCommand)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let copied = NSPasteboard.general.changeCount != count
+            let text = copied ? NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            if copied { restore(old) }
+            done(text?.isEmpty == false ? text : nil)
+        }
+    }
+
+    static func search(_ failed: @escaping () -> Void) {
+        selection { text in
+            guard let text = text, var parts = URLComponents(string: "https://www.google.com/search") else { failed(); return }
+            parts.queryItems = [URLQueryItem(name: "q", value: String(text.prefix(300)))]
+            if let url = parts.url { NSWorkspace.shared.open(url) } else { failed() }
+        }
+    }
+}
+
+/// A request to an address, for Home Assistant, n8n, Zapier and the like. The body says which gesture it was.
+enum Webhook {
+    static func send(_ address: String, _ info: [String: String], failed: @escaping () -> Void) -> Bool {
+        let t = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: t), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: info)
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if error != nil || !(200..<300).contains(code) { DispatchQueue.main.async(execute: failed) }
+        }.resume()
+        return true
+    }
+}
+
+/// Moves the front window to a half, a quarter, the whole screen or its middle. Uses Accessibility.
+@MainActor
+enum WindowTile {
+    static func move(_ how: String) -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let found = value, CFGetTypeID(found) == AXUIElementGetTypeID() else { return false }
+        let window = found as! AXUIElement
+        guard let primary = NSScreen.screens.first?.frame.height else { return false }
+
+        // Accessibility counts from the top left of the main screen, Cocoa from the bottom left.
+        var origin = CGPoint.zero, size = CGSize.zero
+        if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &value) == .success, let v = value {
+            AXValueGetValue(v as! AXValue, .cgPoint, &origin)
+        }
+        if AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &value) == .success, let v = value {
+            AXValueGetValue(v as! AXValue, .cgSize, &size)
+        }
+        let middle = CGPoint(x: origin.x + size.width / 2, y: primary - (origin.y + size.height / 2))
+        let screen = NSScreen.screens.first { $0.frame.contains(middle) } ?? NSScreen.main
+        guard let f = screen?.visibleFrame else { return false }
+
+        let w = f.width / 2, h = f.height / 2
+        let target: CGRect
+        switch how {
+        case "left": target = CGRect(x: f.minX, y: f.minY, width: w, height: f.height)
+        case "right": target = CGRect(x: f.midX, y: f.minY, width: w, height: f.height)
+        case "top": target = CGRect(x: f.minX, y: f.midY, width: f.width, height: h)
+        case "bottom": target = CGRect(x: f.minX, y: f.minY, width: f.width, height: h)
+        case "topLeft": target = CGRect(x: f.minX, y: f.midY, width: w, height: h)
+        case "topRight": target = CGRect(x: f.midX, y: f.midY, width: w, height: h)
+        case "bottomLeft": target = CGRect(x: f.minX, y: f.minY, width: w, height: h)
+        case "bottomRight": target = CGRect(x: f.midX, y: f.minY, width: w, height: h)
+        case "fill": target = f
+        case "center":
+            let s = CGSize(width: min(size.width, f.width), height: min(size.height, f.height))
+            target = CGRect(x: f.midX - s.width / 2, y: f.midY - s.height / 2, width: s.width, height: s.height)
+        default: return false
+        }
+        var newOrigin = CGPoint(x: target.minX, y: primary - target.maxY), newSize = target.size
+        guard let p = AXValueCreate(.cgPoint, &newOrigin), let s = AXValueCreate(.cgSize, &newSize) else { return false }
+        // Size, place, size again: some apps refuse a size that would not fit where the window still is.
+        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s)
+        let placed = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
+        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s)
+        return placed == .success
+    }
+}

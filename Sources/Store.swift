@@ -30,6 +30,11 @@ final class Store {
     /// Trying gestures out: the light shows what would run, nothing runs. Not saved; off when the window closes.
     var rehearsal = false
 
+    var zoneScale: Float {
+        get { d.object(forKey: "zoneScale") == nil ? 1 : d.float(forKey: "zoneScale") }
+        set { d.set(newValue, forKey: "zoneScale") }
+    }
+
     var speed: Float {
         get { d.object(forKey: "speed") == nil ? 0.9 : d.float(forKey: "speed") }
         set { d.set(newValue, forKey: "speed") }

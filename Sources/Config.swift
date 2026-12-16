@@ -58,6 +58,8 @@ struct Assignment: Codable, Equatable {
     /// Several actions one after another. Steps are plain actions: no fan, pair or chain inside.
     static let maxChain = 5
     static func chain(_ items: [Assignment], _ name: String? = nil) -> Assignment { Assignment(id: "chain", name: name, items: items) }
+    /// One action on the first tap, the other on the next, and so on: record and stop, on and off.
+    static func toggle(_ items: [Assignment], _ name: String? = nil) -> Assignment { Assignment(id: "toggle", name: name, items: items) }
 
     static let none = Assignment(id: "none")
     static func key(_ code: Int, _ flags: UInt64 = 0, _ name: String? = nil) -> Assignment {
@@ -83,13 +85,20 @@ struct Assignment: Codable, Equatable {
     struct Group { let title: String; let app: String?; let ids: [String] }
 
     /// Actions the user fills in: a shortcut from the Shortcuts app, an address or a shell command.
-    static let textIDs = ["shortcut", "url", "script"]
+    static let textIDs = ["shortcut", "url", "script", "text", "webhook"]
 
     /// Actions for taps and fans. A group with `app` is offered only when that app is installed.
     static let tapGroups = [
         Group(title: L("Звук і музика", "Sound and music"), app: nil, ids: ["pause", "next", "previous", "mute"]),
         Group(title: L("Екран", "Screen"), app: nil, ids: ["shot.area", "shot.screen", "shot.panel", "lock"]),
         Group(title: L("Вікна", "Windows"), app: nil, ids: ["mission", "windows", "desktop", "space.prev", "space.next", "fullscreen"]),
+        Group(title: L("Розкласти вікно", "Tile the window"), app: nil,
+              ids: ["win.left", "win.right", "win.top", "win.bottom", "win.topLeft", "win.topRight", "win.bottomLeft",
+                    "win.bottomRight", "win.fill", "win.center"]),
+        Group(title: L("Програма й браузер", "App and browser"), app: nil,
+              ids: ["app.close", "app.minimize", "app.hide", "nav.back", "nav.forward"]),
+        Group(title: L("Миша й текст", "Mouse and text"), app: nil,
+              ids: ["click.right", "click.middle", "date", "layout", "search"]),
         Group(title: L("Система", "System"), app: nil,
               ids: ["spotlight", "launchpad", "theme", "display.sleep", "screensaver"]),
         Group(title: L("Шепіт", "Shepit"), app: "ua.slava.shepit", ids: ["shepit", "shepit.mode"]),
@@ -110,6 +119,17 @@ struct Assignment: Codable, Equatable {
         "spotlight": "Spotlight", "launchpad": L("Усі програми", "Launchpad"),
         "theme": L("Темна / світла тема", "Dark / light mode"), "display.sleep": L("Вимкнути екран", "Turn off display"),
         "screensaver": L("Заставка", "Screen saver"),
+        "win.left": L("Ліва половина", "Left half"), "win.right": L("Права половина", "Right half"),
+        "win.top": L("Верхня половина", "Top half"), "win.bottom": L("Нижня половина", "Bottom half"),
+        "win.fill": L("На весь стіл", "Fill"), "win.center": L("По центру", "Center"),
+        "win.topLeft": L("Чверть угорі ліворуч", "Top left quarter"), "win.topRight": L("Чверть угорі праворуч", "Top right quarter"),
+        "win.bottomLeft": L("Чверть унизу ліворуч", "Bottom left quarter"),
+        "win.bottomRight": L("Чверть унизу праворуч", "Bottom right quarter"),
+        "app.close": L("Закрити вікно", "Close window"), "app.minimize": L("Згорнути вікно", "Minimize window"),
+        "app.hide": L("Сховати програму", "Hide app"), "nav.back": L("Назад", "Back"), "nav.forward": L("Вперед", "Forward"),
+        "click.right": L("Правий клік", "Right click"), "click.middle": L("Середній клік", "Middle click"),
+        "date": L("Вставити дату", "Type today's date"), "layout": L("Змінити розкладку", "Switch keyboard layout"),
+        "search": L("Знайти виділене в Google", "Search the selection"),
         "shepit": L("Шепіт", "Shepit"), "shepit.mode": L("Режим Шепоту", "Shepit mode"),
         "kadr": L("Знімок", "Capture"), "kadr.window": L("Знімок вікна", "Capture window"),
         "kadr.screen": L("Весь екран", "Full screen"), "kadr.video": L("Запис відео", "Record video"),
@@ -130,7 +150,17 @@ struct Assignment: Codable, Equatable {
         "fullscreen": "arrow.up.left.and.arrow.down.right", "spotlight": "magnifyingglass",
         "launchpad": "square.grid.3x3.fill", "theme": "circle.lefthalf.filled", "display.sleep": "moon.zzz.fill",
         "screensaver": "sparkles.tv", "shortcut": "square.stack.3d.up.fill", "url": "link", "script": "terminal.fill",
-        "file": "doc.fill", "chain": "list.number", "action": "folder.fill"]
+        "file": "doc.fill", "chain": "list.number", "action": "folder.fill", "toggle": "arrow.triangle.2.circlepath",
+        "win.left": "rectangle.lefthalf.filled", "win.right": "rectangle.righthalf.filled",
+        "win.top": "rectangle.tophalf.filled", "win.bottom": "rectangle.bottomhalf.filled",
+        "win.fill": "rectangle.fill", "win.center": "rectangle.center.inset.filled",
+        "win.topLeft": "rectangle.inset.topleft.filled", "win.topRight": "rectangle.inset.topright.filled",
+        "win.bottomLeft": "rectangle.inset.bottomleft.filled", "win.bottomRight": "rectangle.inset.bottomright.filled",
+        "app.close": "xmark.square.fill", "app.minimize": "minus.square.fill", "app.hide": "eye.slash.fill",
+        "nav.back": "chevron.left", "nav.forward": "chevron.right",
+        "click.right": "cursorarrow.click.2", "click.middle": "computermouse.fill", "date": "calendar",
+        "layout": "globe", "search": "magnifyingglass.circle.fill", "text": "text.cursor",
+        "webhook": "antenna.radiowaves.left.and.right"]
 
     /// SF Symbol name.
     var symbol: String { Self.symbols[id] ?? "minus" }
@@ -146,8 +176,12 @@ struct Assignment: Codable, Equatable {
             if let name = name { return name }
             let steps = (items ?? []).filter { $0.id != "none" }
             return steps.isEmpty ? L("Ланцюжок дій", "Chain of actions") : steps.map(\.title).joined(separator: " → ")
-        case "shortcut", "script": return name ?? Self.short(text) ?? L("Нічого", "Nothing")
-        case "url": return name ?? Self.short(URL(string: text ?? "")?.host ?? text) ?? L("Нічого", "Nothing")
+        case "toggle":
+            if let name = name { return name }
+            let steps = (items ?? []).filter { $0.id != "none" }
+            return steps.isEmpty ? L("Перемикач", "Toggle") : steps.map(\.title).joined(separator: " ⇄ ")
+        case "shortcut", "script", "text": return name ?? Self.short(text) ?? L("Нічого", "Nothing")
+        case "url", "webhook": return name ?? Self.short(URL(string: text ?? "")?.host ?? text) ?? L("Нічого", "Nothing")
         case "key": return name ?? keys.first?.label ?? L("Клавіші", "Keys")
         case "step": return name ?? keys.map(\.label).joined(separator: " / ")
         default: return Self.titles[id] ?? L("Нічого", "Nothing")
@@ -166,13 +200,13 @@ struct Assignment: Codable, Equatable {
 
     /// How many terminal commands, scripts and files are inside: what to warn about before taking over someone's settings.
     var programs: Int {
-        (["script", "action", "file", "app", "shortcut"].contains(id) ? 1 : 0) + (items ?? []).reduce(0) { $0 + $1.programs }
+        (["script", "action", "file", "app", "shortcut", "webhook"].contains(id) ? 1 : 0) + (items ?? []).reduce(0) { $0 + $1.programs }
     }
 
     var needsAccessibility: Bool {
-        if id == "fan" || id == "pair" || id == "chain" { return items?.contains { $0.needsAccessibility } == true }
+        if id == "fan" || id == "pair" || id == "chain" || id == "toggle" { return items?.contains { $0.needsAccessibility } == true }
         return !["none", "mute", "brightness", "volume", "app", "file", "mission", "windows", "desktop", "launchpad", "theme",
-                 "display.sleep", "screensaver", "shortcut", "url", "script", "action"].contains(id)
+                 "display.sleep", "screensaver", "shortcut", "url", "script", "action", "webhook"].contains(id)
     }
 }
 

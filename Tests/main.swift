@@ -223,5 +223,25 @@ check("target is clamped", sm.target == 1)
 for _ in 0..<200 { _ = sm.step(dt: 0.008) }
 check("smoother settles", sm.settled)
 
+// Third batch: toggle, typing, webhook, zone size
+let toggle = Assignment.toggle([Assignment(id: "kadr.video"), Assignment(id: "pause")])
+check("a toggle survives saving", try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(toggle)) == toggle)
+check("a toggle is named by both actions", toggle.title.contains("⇄"))
+check("an empty toggle still has a name", !Assignment.toggle([]).title.isEmpty)
+check("a toggle with a key needs Accessibility", Assignment.toggle([Assignment(id: "app.close")]).needsAccessibility)
+check("a toggle of a link does not", !Assignment.toggle([Assignment(id: "url", text: "x")]).needsAccessibility)
+check("a webhook is counted as a program", Assignment(id: "webhook", text: "https://x").programs == 1)
+check("a webhook is named by its host", Assignment(id: "webhook", text: "https://ha.local/api/webhook/x").title == "ha.local")
+check("own text is named by the text", Assignment(id: "text", text: "Привіт").title == "Привіт")
+for g in Assignment.tapGroups { for id in g.ids { check("\(id) has a name", Assignment(id: id).title != L("Нічого", "Nothing")) } }
+Config.zoneScale = 1.3
+check("bigger zones catch a tap further in",
+      run([([t(0.17, 0.95)], 0), ([], 0.1)]) == [.tap(.topLeft)])
+Config.zoneScale = 0.7
+check("smaller zones let it go", run([([t(0.17, 0.95)], 0), ([], 0.1)]) != [.tap(.topLeft)])
+Config.zoneScale = 9
+check("zone size is kept sensible", Config.zoneScale == 1.5)
+Config.zoneScale = 1
+
 print(failures == 0 ? "Усі перевірки пройдено." : "Не пройдено: \(failures)")
 exit(failures == 0 ? 0 : 1)

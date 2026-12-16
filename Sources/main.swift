@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickTap: CFMachPort?
     private var swallowedDown = false
     private var seenTouch = false
+    private var toggled: Set<String> = []          // toggles whose next tap runs their second action
     private var showFailure: () -> Void = {}       // the light of the last gesture says it went wrong
     private var gesture = ""                   // the slot of the last gesture, for DOTORK_GESTURE
     private var pendingTap: DispatchWorkItem?   // a single tap waits in a corner that also has a double tap
@@ -174,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func used(_ slot: Slot) -> Bool { setup.resolve(slot, in: next).id != "none" }
         recognizer.enabled = Store.shared.enabled
         recognizer.speed = Store.shared.speed
+        Config.zoneScale = Store.shared.zoneScale
         recognizer.activeCorners = Set(Corner.allCases.filter { used(.tap($0)) })
         recognizer.doubleCorners = Set(Corner.allCases.filter { used(.double($0)) })
         recognizer.tapEdges = Set(Side.allCases.filter { used(.mid($0)) })
@@ -451,6 +453,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 delay += step.isCapture ? fade + 0.3 : 0.3
             }
+        case "toggle":
+            let steps = (action.items ?? []).filter { $0.id != "none" }
+            guard let first = steps.first else { break }
+            let key = mode + "|" + gesture + "|" + steps.map(\.title).joined(separator: "|")
+            let second = toggled.contains(key) && steps.count > 1
+            if second { toggled.remove(key) } else { toggled.insert(key) }
+            return execute(second ? steps[1] : first)
+        case let id where id.hasPrefix("win."):
+            if !WindowTile.move(String(id.dropFirst(4))) { return Self.failed }
+        case "app.close": press((13, .maskCommand))
+        case "app.minimize": press((46, .maskCommand))
+        case "app.hide": press((4, .maskCommand))
+        case "nav.back": press((33, .maskCommand))
+        case "nav.forward": press((30, .maskCommand))
+        case "click.right": Mouse.click(right: true)
+        case "click.middle": Mouse.click(right: false)
+        case "layout": press((49, .maskControl))
+        case "date": Typing.paste(Typing.today)
+        case "text": Typing.paste(action.text ?? "")
+        case "search": Typing.search(showFailure)
+        case "webhook":
+            var info = scriptEnvironment
+            info["DOTORK_ACTION"] = action.title
+            if !Webhook.send(action.text ?? "", info, failed: showFailure) { return Self.failed }
         case "app", "file": NSWorkspace.shared.open(URL(fileURLWithPath: action.path ?? ""))
         case "key": if let k = action.keys.first { Keys.press(k) }
         default: break
