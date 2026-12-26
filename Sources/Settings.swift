@@ -83,8 +83,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// The line under the trackpad: an update, a missing permission or the state of the trackpad.
     private var footerState = ""
     func refresh() {
-        let trusted = AXIsProcessTrusted() || Store.isThrowaway
-        let state = update.map { "u" + $0.version } ?? (trusted ? (seen ? "live" : "wait") : "access")
+        let access = Store.isThrowaway ? .allApps : AppControl.access
+        let state = update.map { "u" + $0.version } ?? (access == .none ? "access" : access == .chosenApps ? "chosen" : seen ? "live" : "wait")
         guard state != footerState else { return }
         footerState = state
         footer.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -94,10 +94,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             let b = Pill(L("Оновити", "Update"), u.install)
             b.prominent = true
             footer.addArrangedSubview(b)
-        } else if !trusted {
-            add(L("Краї вже працюють. Щоб працювали кути й клавіші, дозволь Dotork «Універсальний доступ».",
-                  "Edges already work. For corners and shortcuts, allow Dotork in Accessibility."), 0.9)
-            let b = Pill(L("Відкрити налаштування", "Open Settings")) { [weak self] in self?.openAccessibility() }
+        } else if access != .allApps {
+            add(access == .none
+                ? L("Краї вже працюють. Для кутів і клавіш потрібен дозвіл macOS.", "Edges already work. Corners and shortcuts need a macOS permission.")
+                : L("Dotork натискає клавіші лише у вибраних програмах.", "Dotork can press keys only in the apps you chose."), 0.9)
+            let b = Pill(access == .none ? L("Дозволити", "Allow") : L("Дозволити всюди", "Allow Everywhere")) { [weak self] in
+                self?.openAccessibility(again: access == .chosenApps)
+            }
             b.prominent = true
             footer.addArrangedSubview(b)
         } else {
@@ -107,7 +110,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         footer.addArrangedSubview(NSView())
     }
 
-    func touched() { seen = true; refresh() }
+    /// Called for every movement of a finger: ask macOS about the permission at most once a second.
+    private var refreshed = 0.0
+    func touched() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !seen || now - refreshed > 1 else { return }
+        refreshed = now
+        seen = true
+        refresh()
+    }
 
     func show(mode: String? = nil) {
         refresh()
@@ -726,10 +737,23 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         save { $0.pinned = id }
     }
 
-    private func openAccessibility() {
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+    private func openAccessibility(again: Bool) {
+        guard AppControl.needsGuide else { return AppControl.openSettings() }
+        accessGuide(again: again).beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { AppControl.openSettings() } }
+    }
+
+    /// Since macOS 27.3 the app is added to the list by hand, past five warnings: say what to press there.
+    func accessGuide(again: Bool) -> NSAlert {
+        let name = AppControl.settingName
+        let first = again
+            ? L("Вибери Dotork у списку, прибери його кнопкою «−» і додай знову кнопкою «+».", "Select Dotork in the list, remove it with “−” and add it back with “+”.")
+            : L("Натисни «+» і вибери Dotork.", "Click “+” and pick Dotork.")
+        let guide = NSAlert()
+        guide.messageText = L("Дозволь Dotork натискати клавіші", "Let Dotork press keys")
+        guide.informativeText = L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Вибери «Обійти засоби безпеки системи». Якщо вибрати лише окремі програми, у решті жести не спрацюють.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує іншими. Dotork потрібно це, щоб натискати клавіші, клацати й рухати вікна.",
+                                  "This opens “\(name.en)”.\n\n1. \(first)\n2. Choose Override System Protections. If you pick only some apps, gestures will do nothing in the others.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls others. Dotork needs it to press keys, click and move windows.")
+        guide.addButton(withTitle: L("Відкрити параметри", "Open Settings"))
+        guide.addButton(withTitle: L("Пізніше", "Later"))
+        return guide
     }
 }

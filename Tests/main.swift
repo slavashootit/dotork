@@ -234,6 +234,22 @@ check("a webhook is counted as a program", Assignment(id: "webhook", text: "http
 check("a webhook is named by its host", Assignment(id: "webhook", text: "https://ha.local/api/webhook/x").title == "ha.local")
 check("own text is named by the text", Assignment(id: "text", text: "Привіт").title == "Привіт")
 for g in Assignment.tapGroups { for id in g.ids { check("\(id) has a name", Assignment(id: id).title != L("Нічого", "Nothing")) } }
+
+// The macOS permission
+func macOS(_ major: Int, _ minor: Int) -> OperatingSystemVersion { .init(majorVersion: major, minorVersion: minor, patchVersion: 0) }
+check("a grant for chosen apps is not a full one", AppControl.resolve(trusted: true, allApps: false) == .chosenApps)
+check("before 27.3 the permission covers every app", AppControl.resolve(trusted: true, allApps: nil) == .allApps)
+check("no permission", AppControl.resolve(trusted: false, allApps: nil) == .none)
+check("27.3 needs the guide", AppControl.needsGuide(macOS(27, 3)) && AppControl.needsGuide(macOS(28, 0)))
+check("27.2 and 26.7 do not", !AppControl.needsGuide(macOS(27, 2)) && !AppControl.needsGuide(macOS(26, 7)))
+check("the setting is named as on 26", AppControl.settingName(macOS(26, 7)).en == "Accessibility")
+check("the setting is named as on 27.2", AppControl.settingName(macOS(27, 2)).en == "Device Control and Data Access")
+check("the setting is named as on 27.3", AppControl.settingName(macOS(27, 3)).en == "System & App Protection Override")
+check("closing a window is aimed at the app in front", Assignment(id: "app.close").targetsFrontApp)
+check("a pause is not", !Assignment(id: "pause").targetsFrontApp)
+check("opening an app is not", !Assignment(id: "app").targetsFrontApp)
+check("a chain with a window move is", Assignment.toggle([Assignment(id: "pause"), Assignment(id: "win.left")]).targetsFrontApp)
+
 Config.zoneScale = 1.3
 check("bigger zones catch a tap further in",
       run([([t(0.17, 0.95)], 0), ([], 0.1)]) == [.tap(.topLeft)])

@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hapticMark = -1
     private var clickTap: CFMachPort?
     private var swallowedDown = false
+    private var slideRefusal: String?               // why the current swipe may do nothing
     private var seenTouch = false
     private var toggled: Set<String> = []          // toggles whose next tap runs their second action
     private var showFailure: () -> Void = {}       // the light of the last gesture says it went wrong
@@ -216,7 +217,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             flick = Flick()
             if sliding.id == "volume" { volume = Volume.level ?? -1 }
             trial = (sliding.id == "volume" ? Volume.level : Brightness.level) ?? 0.5
-            if sliding.needsAccessibility && !AXIsProcessTrusted() { settings.show(mode: mode) }
+            slideRefusal = refusal(sliding)
+            if let no = slideRefusal {
+                if AppControl.access == .none { settings.show(mode: mode) } else { light.showTap(side, label: no) }
+            }
         case .slide(let side, let delta):
             slide(side, delta)
         case .tap(let corner):
@@ -320,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             click(at: volume)
         case "step":
             let steps = stepper.add(delta)
-            guard steps != 0, sliding.keys.count == 2, AXIsProcessTrusted() || Store.shared.rehearsal else { return }
+            guard steps != 0, sliding.keys.count == 2, slideRefusal == nil || Store.shared.rehearsal else { return }
             if !Store.shared.rehearsal {
                 for _ in 0..<min(abs(steps), 4) { Keys.press(sliding.keys[steps > 0 ? 0 : 1]) }
             }
@@ -337,7 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 light.showStep(position: recognizer.position, side: side, forward: steps > 0, of: action)
                 return
             }
-            if action.needsAccessibility && !AXIsProcessTrusted() { return }
+            if refusal(action) != nil { return }
             let isKey = action.id == "key"
             showFailure = { [weak self] in self?.light.showTap(side, label: Self.failed) }
             gesture = Slot.edge(side).rawValue + (steps > 0 ? ".forward" : ".back")
@@ -366,6 +370,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let failed = L("Не вдалося", "Failed")
 
+    /// Why macOS would not let this action through, or nil when it may run.
+    private func refusal(_ action: Assignment) -> String? {
+        guard action.needsAccessibility else { return nil }
+        switch AppControl.access {
+        case .none: return L("Потрібен дозвіл", "Needs permission")
+        case .allApps: return nil
+        case .chosenApps:
+            return !action.targetsFrontApp || AppControl.reaches(frontApp) ? nil : L("Програму не дозволено", "App not allowed")
+        }
+    }
+
     private func run(_ action: Assignment, from corner: Corner?, edge: Side? = nil) {
         func show(_ label: String) {
             if let c = corner { light.flash(c, action, label: label) }
@@ -378,9 +393,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             show(action.title)
             return
         }
-        if action.needsAccessibility && !AXIsProcessTrusted() {
-            show(L("Потрібен дозвіл", "Needs permission"))
-            settings.show(mode: mode)
+        if let no = refusal(action) {
+            show(no)
+            if AppControl.access == .none { settings.show(mode: mode) }
             return
         }
         let label = execute(action)

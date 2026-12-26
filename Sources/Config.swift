@@ -208,6 +208,13 @@ struct Assignment: Codable, Equatable {
         return !["none", "mute", "brightness", "volume", "app", "file", "mission", "windows", "desktop", "launchpad", "theme",
                  "display.sleep", "screensaver", "shortcut", "url", "script", "action", "webhook"].contains(id)
     }
+
+    /// Aimed at the app in front, not at the system: useless when macOS does not let us control that app.
+    var targetsFrontApp: Bool {
+        if id == "fan" || id == "pair" || id == "chain" || id == "toggle" { return items?.contains { $0.targetsFrontApp } == true }
+        return ["key", "step", "fullscreen", "date", "text", "search"].contains(id)
+            || ["win.", "app.", "nav.", "click."].contains { id.hasPrefix($0) }
+    }
 }
 
 extension Side {
