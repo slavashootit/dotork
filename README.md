@@ -36,7 +36,7 @@
 1. Завантаж `Dotork.dmg` і перетягни програму в Applications.
 2. Платного сертифіката Apple в Dotork немає, тож macOS перепитає. Відкрий «Системні параметри», «Конфіденційність і безпека», і натисни «Все одно відкрити».
 3. У вікні Dotork натисни «Дозволити». Без цього працюють гучність і яскравість, а кути з клавішами ні.
-   - macOS 27.3 і новіші: натисни «+», вибери Dotork, потім «Обійти засоби безпеки системи» й підтвердь попередження.
+   - macOS 27.3 і новіші: натисни «+», вибери Dotork, потім «Обхід системних захистів» (не «Оберіть програми») і підтвердь попередження.
    - Старіші версії: увімкни Dotork у списку.
 
 Попередження на macOS 27.3 суворі, бо з цим дозволом програма може керувати всім Маком. Dotork натискає клавіші, клацає й рухає вікна, коли ти робиш жест.
@@ -72,7 +72,7 @@ Corners also take a double tap, and edges a tap in the middle. A gesture can run
 
 [Download](https://github.com/slavashootit/dotork/releases/latest/download/Dotork.dmg) · [Try it on the website](https://slavashootit.github.io/dotork/en/). Needs Apple Silicon and macOS 14 or later. The interface is in English or Ukrainian, following your Mac.
 
-Dotork has no paid Apple certificate: on first launch open System Settings, Privacy & Security, and click Open Anyway. Then click Allow in the Dotork window so that corners can press keys. On macOS 27.3 and later, click “+”, pick Dotork, choose Override System Protections and confirm the warnings; on older versions, switch Dotork on in the list. The warnings are strict because this permission lets an app control the whole Mac. Dotork presses keys, clicks and moves windows when you make a gesture. Touches are read through a private Apple framework, so a macOS update may break it.
+Dotork has no paid Apple certificate: on first launch open System Settings, Privacy & Security, and click Open Anyway. Then click Allow in the Dotork window so that corners can press keys. On macOS 27.3 and later, click “+”, pick Dotork, choose Override System Protections (not Choose Apps) and confirm the warnings; on older versions, switch Dotork on in the list. The warnings are strict because this permission lets an app control the whole Mac. Dotork presses keys, clicks and moves windows when you make a gesture. Touches are read through a private Apple framework, so a macOS update may break it.
 
 ## Ліцензія
 

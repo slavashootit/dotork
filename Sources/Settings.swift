@@ -750,8 +750,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             : L("Натисни «+» і вибери Dotork.", "Click “+” and pick Dotork.")
         let guide = NSAlert()
         guide.messageText = L("Дозволь Dotork натискати клавіші", "Let Dotork press keys")
-        guide.informativeText = L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Вибери «Обійти засоби безпеки системи». Якщо вибрати лише окремі програми, у решті жести не спрацюють.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує іншими. Dotork потрібно це, щоб натискати клавіші, клацати й рухати вікна.",
-                                  "This opens “\(name.en)”.\n\n1. \(first)\n2. Choose Override System Protections. If you pick only some apps, gestures will do nothing in the others.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls others. Dotork needs it to press keys, click and move windows.")
+        guide.informativeText = L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Натисни «Обхід системних захистів», а не «Оберіть програми». Якщо вибрати лише окремі програми, у решті жести не спрацюють.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує іншими. Dotork потрібно це, щоб натискати клавіші, клацати й рухати вікна.",
+                                  "This opens “\(name.en)”.\n\n1. \(first)\n2. Click Override System Protections, not Choose Apps. If you pick only some apps, gestures will do nothing in the others.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls others. Dotork needs it to press keys, click and move windows.")
         guide.addButton(withTitle: L("Відкрити параметри", "Open Settings"))
         guide.addButton(withTitle: L("Пізніше", "Later"))
         return guide
